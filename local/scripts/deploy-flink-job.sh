@@ -7,11 +7,7 @@ APP_DIR="$(cd "${LOCAL_DIR}/../apps/flink-iceberg-job" && pwd)"
 IMAGE="lakehouse/flink-iceberg-job:dev"
 
 log "Building the job (Gradle: tests + fat jar)"
-if [ -z "${JAVA_HOME:-}" ] || [ ! -x "${JAVA_HOME}/bin/java" ]; then
-  for candidate in "/c/Program Files/OpenJDK/jdk-25" "/c/Program Files/OpenJDK/jdk-27" "/usr/lib/jvm/java-21-openjdk-amd64"; do
-    [ -x "${candidate}/bin/java" ] && export JAVA_HOME="${candidate}" && break
-  done
-fi
+ensure_java
 # Gradle misses JDKs nested in its cache (the job needs Java 17), so pass them explicitly.
 jdks=()
 for dir in "${HOME}"/.gradle/jdks/*/ "${HOME}"/.gradle/jdks/*/*/; do

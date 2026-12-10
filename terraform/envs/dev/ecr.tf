@@ -9,6 +9,7 @@ resource "aws_ecr_repository" "app" {
     "lakehouse/hermes",
   ])
   name = each.key
+
   # Mutable tags in dev only, so a rebuilt image can keep its version during a demo.
   image_tag_mutability = var.ecr_tag_mutability
   force_delete         = true

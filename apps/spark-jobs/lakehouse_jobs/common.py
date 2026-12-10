@@ -1,6 +1,7 @@
 """Session and catalog configuration shared by the jobs."""
 import json
 import os
+import re
 from datetime import datetime, timezone
 from typing import Mapping, Optional
 
@@ -8,6 +9,7 @@ from pyspark.sql import SparkSession
 
 ICEBERG_EXTENSIONS = "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions"
 DEFAULT_CATALOG = "lakehouse"
+_TABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*){2}\Z")
 
 
 def catalog_conf(env: Optional[Mapping[str, str]] = None, catalog: str = DEFAULT_CATALOG) -> dict:
@@ -45,18 +47,21 @@ def build_session(app_name: str) -> SparkSession:
     return builder.getOrCreate()
 
 
+def qualified_table(table: str) -> str:
+    """catalog.namespace.table. Each part is letters, digits and underscores, so it can be interpolated into SQL."""
+    if not isinstance(table, str) or _TABLE.fullmatch(table) is None:
+        raise ValueError(f"expected catalog.namespace.table of letters, digits and underscores, got {table!r}")
+    return table
+
+
 def catalog_of(table: str) -> str:
     """The catalog part of a fully qualified table name (catalog.namespace.table)."""
-    parts = table.split(".")
-    if len(parts) != 3:
-        raise ValueError(f"expected catalog.namespace.table, got {table!r}")
-    return parts[0]
+    return qualified_table(table).split(".", 1)[0]
 
 
 def procedure_table(table: str) -> str:
     """Fully qualified table name: `lakehouse.events` is ambiguous when the namespace has the catalog's name."""
-    catalog_of(table)  # validates catalog.namespace.table
-    return table
+    return qualified_table(table)
 
 
 def utc_timestamp_literal(moment: datetime) -> str:

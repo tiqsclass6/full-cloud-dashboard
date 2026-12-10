@@ -8,18 +8,18 @@ APPS="$(cd "${LOCAL_DIR}/../apps" && pwd)"
 NS=ai-ops
 
 if [ "${1:-}" != "--secrets-only" ]; then
-log "Unit tests and images"
-bash "${APPS}/mcp-platform-tools/run-tests.sh" -q | tail -1
-bash "${APPS}/ai-ops/run-tests.sh" -q | tail -1
-(cd "${APPS}/mcp-platform-tools" && docker_build --build-context runbooks=../../docs/runbooks \
-  -t lakehouse/mcp-platform-tools:dev .) >/dev/null
-(cd "${APPS}/ai-ops" && docker_build -t lakehouse/ai-ops:dev .) >/dev/null
-(cd "${APPS}/hermes" && docker_build -t lakehouse/hermes:dev .) >/dev/null
-preload_image lakehouse/mcp-platform-tools:dev force
-preload_image lakehouse/ai-ops:dev force
-preload_image lakehouse/hermes:dev force
+  log "Unit tests and images"
+  bash "${APPS}/mcp-platform-tools/run-tests.sh" -q | tail -1
+  bash "${APPS}/ai-ops/run-tests.sh" -q | tail -1
+  (cd "${APPS}/mcp-platform-tools" && docker_build --build-context runbooks=../../docs/runbooks \
+    -t lakehouse/mcp-platform-tools:dev .) >/dev/null
+  (cd "${APPS}/ai-ops" && docker_build -t lakehouse/ai-ops:dev .) >/dev/null
+  (cd "${APPS}/hermes" && docker_build -t lakehouse/hermes:dev .) >/dev/null
+  preload_image lakehouse/mcp-platform-tools:dev force
+  preload_image lakehouse/ai-ops:dev force
+  preload_image lakehouse/hermes:dev force
 
-[ "${1:-}" = "--build-only" ] && exit 0
+  [ "${1:-}" = "--build-only" ] && exit 0
 fi
 
 log "Secrets"
@@ -53,8 +53,8 @@ fi
 log "Rolling out"
 # The local tag dev does not change, so a restart picks up the new images and Secret values.
 for d in mcp-platform-tools ops-control ops-agent hermes; do
-  kc -n "${NS}" rollout restart "deployment/${d}" >/dev/null 2>&1 || true
+  kc -n "${NS}" rollout restart "deployment/${d}" >/dev/null
 done
 for d in mcp-platform-tools ops-control ops-agent hermes; do
-  kc -n "${NS}" rollout status "deployment/${d}" --timeout=180s 2>/dev/null | tail -1 || true
+  kc -n "${NS}" rollout status "deployment/${d}" --timeout=180s
 done

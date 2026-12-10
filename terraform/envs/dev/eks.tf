@@ -24,11 +24,13 @@ module "eks" {
   cloudwatch_log_group_retention_in_days = 7
 
   addons = {
+
     # enableNetworkPolicy: without it EKS accepts NetworkPolicies but ignores them.
     vpc-cni = {
       before_compute       = true
       configuration_values = jsonencode({ enableNetworkPolicy = "true" })
     }
+
     kube-proxy         = {}
     coredns            = {}
     aws-ebs-csi-driver = { service_account_role_arn = aws_iam_role.irsa["ebs-csi"].arn }

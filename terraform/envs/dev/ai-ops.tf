@@ -9,11 +9,14 @@ locals {
   agentcore_gateway_name = "${local.name}-ops-tools"
   agentcore_runtime_arns = "${local.agentcore_arn}:runtime/${local.agentcore_runtime_name}-*"
   agentcore_gateway_arns = "${local.agentcore_arn}:gateway/${local.agentcore_gateway_name}-*"
+
   # The API-key provider aws-agentcore.sh creates for the Gateway target (named after the cluster).
   agentcore_api_key_provider = "${local.agentcore_arn}:token-vault/default/apikeycredentialprovider/${local.name}-mcp-token"
+
   # The agent (InvokeModel) and Hermes call the models through the US cross-region inference profiles.
   ops_agent_profile_arns = [for m in local.ops_agent_models : "arn:${local.partition}:bedrock:${var.region}:${local.account_id}:inference-profile/us.${m}"]
   hermes_profile_arn     = local.ops_agent_profile_arns[0]
+
   # Runtime is offered in a subset of zone IDs, which are stable across accounts; zone names are not.
   agentcore_subnets = [for s in data.aws_subnet.private : s.id if contains(var.agentcore_az_ids, s.availability_zone_id)]
 }
@@ -54,10 +57,12 @@ data "aws_iam_policy_document" "hermes" {
     }
   }
 }
+
 resource "aws_iam_policy" "hermes" {
   name   = "${local.name}-hermes"
   policy = data.aws_iam_policy_document.hermes.json
 }
+
 resource "aws_iam_role_policy_attachment" "hermes" {
   role       = aws_iam_role.irsa["hermes"].name
   policy_arn = aws_iam_policy.hermes.arn
@@ -193,6 +198,7 @@ resource "aws_security_group" "agentcore_gateway_egress" {
   description = "AgentCore Gateway to the MCP endpoint (internal NLB) inside the VPC"
   vpc_id      = module.vpc.vpc_id
 }
+
 resource "aws_vpc_security_group_egress_rule" "agentcore_gateway_to_mcp" {
   security_group_id = aws_security_group.agentcore_gateway_egress.id
   cidr_ipv4         = var.vpc_cidr
@@ -219,6 +225,7 @@ data "aws_iam_policy_document" "agentcore_runtime" {
     actions   = ["ecr:GetAuthorizationToken"]
     resources = ["*"]
   }
+
   # Image layers are stored through ECR in S3; the key cannot be used directly.
   statement {
     sid       = "DecryptImageLayers"
@@ -242,6 +249,7 @@ data "aws_iam_policy_document" "agentcore_runtime" {
     resources = [aws_bedrockagentcore_gateway.ops_tools.gateway_arn]
   }
 }
+
 resource "aws_iam_role_policy" "agentcore_runtime" {
   name   = "runtime"
   role   = aws_iam_role.agentcore_runtime.id
@@ -253,6 +261,7 @@ resource "aws_security_group" "agentcore_runtime" {
   description = "The ops agent on AgentCore Runtime: HTTPS out (Bedrock, the Gateway) through the NAT gateway"
   vpc_id      = module.vpc.vpc_id
 }
+
 resource "aws_vpc_security_group_egress_rule" "agentcore_runtime_https" {
   security_group_id = aws_security_group.agentcore_runtime.id
   cidr_ipv4         = "0.0.0.0/0"

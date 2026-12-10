@@ -1,0 +1,249 @@
+{
+ "id": "ae0ace19-804b-42f9-be4e-307ba8fda961",
+ "trigger": {
+  "status": "firing",
+  "commonLabels": {
+   "alertname": "FlinkCheckpointFailures",
+   "severity": "warning"
+  },
+  "alerts": [
+   {
+    "status": "firing",
+    "labels": {
+     "alertname": "FlinkCheckpointFailures",
+     "component": "jobmanager",
+     "container": "flink-main-container",
+     "endpoint": "metrics",
+     "host": "10_244_1_5",
+     "instance": "10.244.1.5:9249",
+     "job": "apps/events-to-iceberg",
+     "job_id": "596d6e51d4da3222a8fc3de46ca90a03",
+     "job_name": "events_to_iceberg",
+     "namespace": "apps",
+     "pod": "events-to-iceberg-675465b97d-gpxtd",
+     "prometheus": "monitoring/kps-prometheus",
+     "severity": "warning"
+    },
+    "annotations": {
+     "description": "1.02 checkpoint(s) failed in the last 10 minutes.",
+     "runbook_url": "docs/runbooks/pipeline.md#flinkcheckpointfailures",
+     "summary": "Flink checkpoints are failing"
+    },
+    "startsAt": "2026-11-01T08:05:51.721Z"
+   }
+  ]
+ },
+ "model": "us.anthropic.claude-sonnet-4-6",
+ "started_at": 1796887619.278373,
+ "finished_at": 1796887661.5342417,
+ "outcome": "diagnosed",
+ "diagnosis": {
+  "summary": "Flink taskmanager `events-to-iceberg-taskmanager-2-2` shut down unexpectedly ~2 minutes ago, causing the job to restart and emit ~2 checkpoint failures. The job is already RUNNING/STABLE again with 25 completed checkpoints in the last 5 minutes; the alert should clear shortly as consumer lag (650) drains down.",
+  "root_cause_category": "flink_checkpoint_failure",
+  "root_cause": "The Flink TaskExecutor (taskmanager-2-2, age 1.9 min) terminated unexpectedly with exit_code 255 / reason Unknown. The jobmanager recorded a JobException ('The TaskExecutor is shutting down') and the job restarted from its latest checkpoint (~96 seconds uptime). During that restart window 2.1 checkpoints failed, triggering the alert. The job is now back in RUNNING/STABLE state and checkpointing normally (~25 completions / 5 min). No node problems or Kafka replication issues explain the TM loss; root cause of the TM termination is unclear without logs (Loki/pod logs were unavailable).",
+  "confidence": "medium",
+  "impact": "Approximately 1\u20132 checkpoint intervals (~10\u201320 seconds) of Iceberg commits were delayed. Consumer lag is 650 events and catching up. No data loss expected (exactly-once semantics, job recovered from last good checkpoint). End-users may have seen a brief delay in data appearing in Iceberg.",
+  "evidence": [
+   {
+    "tool": "get_flink_job_status",
+    "finding": "Job state RUNNING, lifecycle STABLE, uptime only 96s, restarts_last_15m=1.018, failed_checkpoints_last_10m=2.104, completed_checkpoints_last_5m=24.995, consumer_lag=650. Taskmanager pod age 1.9 min (freshly replaced). Jobmanager had a prior termination 140.9 min ago (exit_code 255)."
+   },
+   {
+    "tool": "get_events",
+    "finding": "Warning JobException on FlinkDeployment/events-to-iceberg 1.9 min ago: 'org.apache.flink.util.FlinkExpectedException: The TaskExecutor is shutting down.' \u2014 matches the new taskmanager age exactly."
+   },
+   {
+    "tool": "get_pods",
+    "finding": "events-to-iceberg-taskmanager-2-2 is Running, age 1.9 min, 0 restarts \u2014 newly scheduled. Jobmanager gpxtd Running, 1 prior restart 140.9 min ago (exit_code 255 Unknown)."
+   },
+   {
+    "tool": "get_kafka_status",
+    "finding": "All 3 brokers Running, under_replicated_partitions=0, under_min_isr_partitions=0, offline_partitions=0. Kafka is healthy; not the cause of checkpoint failures."
+   },
+   {
+    "tool": "get_nodes",
+    "finding": "All 3 worker nodes Ready, no pressure conditions, no cordons. No node-level failure correlates with the taskmanager loss."
+   },
+   {
+    "tool": "list_firing_alerts",
+    "finding": "Only FlinkCheckpointFailures and an unrelated OpsAgent alert are firing; no KafkaBrokerDown or NodeNotReady alerts."
+   }
+  ],
+  "proposed_action": {
+   "action": "none",
+   "parameters": {
+    "namespace": "",
+    "pod": "",
+    "table": ""
+   },
+   "rationale": "The job has self-recovered: it is RUNNING/STABLE, completing checkpoints at the expected rate (~every 12 s), and the operator lifecycle is STABLE. Flink's exactly-once guarantee means no data was lost. Restarting again would only interrupt recovery. The alert should auto-resolve within the next few minutes as the failed-checkpoint counter falls out of the 10-minute window. Consumer lag of 650 is small and will drain normally."
+  },
+  "runbook": "docs/runbooks/pipeline.md#flinkcheckpointfailures",
+  "follow_ups": [
+   "Investigate why taskmanager-2-2's predecessor terminated (exit_code 255 Unknown) \u2014 check kubelet logs on lakehouse-worker3 for OOMKill, eviction, or preemption events around the time of termination (~2 min ago).",
+   "Pod and Loki logs were unavailable during this investigation; verify log collection for the apps namespace is working.",
+   "Consumer lag (650) should drain within minutes; set an alert threshold and monitor to confirm full catch-up.",
+   "The earlier mass termination of pods ~140 min ago (jobmanager, ingestion-service, kafka brokers all with exit_code 255 at the same time) suggests a prior node or infrastructure disruption \u2014 investigate that event separately to prevent recurrence.",
+   "Review whether the taskmanager's resource requests/limits are appropriately sized to prevent OOMKill.",
+   "OpsAgentInvestigationsFailing alert is also firing (4+ failures/hour) \u2014 the ops-agent pipeline should be checked independently."
+  ]
+ },
+ "tool_calls": [
+  {
+   "seq": 1,
+   "tool": "get_flink_job_status",
+   "arguments": {},
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"operator\":{\"job_state\":\"RUNNING\",\"desired_state\":\"running\",\"lifecycle_state\":\"STABLE\",\"job_manager_status\":\"READY\",\"error\":null,\"job_started_minutes_ago\":139.4},\"pods\":[{\"name\":\"events-to-iceberg-675465b97d-gpxtd\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":1,\"node\":\"lakehouse-worker\",\"age_minutes\":423.9,\"last_termination\":{\"container\":\"flink-main-container\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":140.9},\"component\":\"jobmanager\"},{\"name\":\"events-to-iceberg-taskmanager-2-2\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":0,\"node\":\"lakehouse-worker3\",\"age_minutes\":1.9,\"component\":\"taskmanager\"}],\"metrics\":{\"uptime_seconds\":96,\"restarts_last_15m\":1.018,\"completed_checkpoints_last_5m\":24.995,\"failed_checkpoints_last_10m\":2.104,\"last_checkpoint_duration_ms\":480.0,\"backpressured_fraction_10m\":0.0,\"consumer_lag\":650.0}}",
+   "replay_miss": false
+  },
+  {
+   "seq": 2,
+   "tool": "list_firing_alerts",
+   "arguments": {},
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"count\":2,\"alerts\":[{\"alertname\":\"OpsAgentInvestigationsFailing\",\"severity\":\"warning\",\"labels\":{\"ops_agent\":\"skip\"},\"summary\":\"The ops agent failed 4.127204634808817 investigations in the last hour\",\"description\":\"Alerts are reaching nobody but the dashboards; check the agent's logs for the outcome.\",\"runbook_url\":\"docs/runbooks/ai-ops.md#opsagentinvestigationsfailing\",\"firing_for_minutes\":54.3},{\"alertname\":\"FlinkCheckpointFailures\",\"severity\":\"warning\",\"labels\":{\"component\":\"jobmanager\",\"container\":\"flink-main-container\",\"host\":\"10_244_1_5\",\"job\":\"apps/events-to-iceberg\",\"job_id\":\"596d6e51d4da3222a8fc3de46ca90a03\",\"job_name\":\"events_to_iceberg\",\"namespace\":\"apps\",\"pod\":\"events-to-iceberg-675465b97d-gpxtd\"},\"summary\":\"Flink checkpoints are failing\",\"description\":\"1.02 checkpoint(s) failed in the last 10 minutes.\",\"runbook_url\":\"docs/runbooks/pipeline.md#flinkcheckpointfailures\",\"firing_for_minutes\":1.4}]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 3,
+   "tool": "search_runbooks",
+   "arguments": {
+    "query": "FlinkCheckpointFailures"
+   },
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"results\":[{\"runbook\":\"docs/runbooks/pipeline.md#flinkcheckpointfailures\",\"title\":\"Runbook: streaming pipeline (Kafka to Flink to Iceberg)\",\"heading\":\"FlinkCheckpointFailures\",\"text\":\"**Meaning:** at least one checkpoint failed in 10 minutes. The job tolerates 3 consecutive failures before restarting.\\n**Impact:** if failures keep happening, the job will eventually restart, potentially delaying data visibility in Iceberg.\\n**Diagnose and fix:** as FlinkCheckpointsStalled. A single failure during a broker restart or node drain is expected.\"}]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 4,
+   "tool": "get_pods",
+   "arguments": {
+    "namespace": "apps"
+   },
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"namespace\":\"apps\",\"pod_count\":5,\"pods\":[{\"name\":\"events-to-iceberg-675465b97d-gpxtd\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":1,\"node\":\"lakehouse-worker\",\"age_minutes\":423.9,\"last_termination\":{\"container\":\"flink-main-container\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":140.9}},{\"name\":\"events-to-iceberg-taskmanager-2-2\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":0,\"node\":\"lakehouse-worker3\",\"age_minutes\":1.9},{\"name\":\"iceberg-exporter-57567747cd-czzt2\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":0,\"node\":\"lakehouse-worker3\",\"age_minutes\":27.6},{\"name\":\"ingestion-service-f686df7fd-9grvw\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":1,\"node\":\"lakehouse-worker\",\"age_minutes\":386.5,\"last_termination\":{\"container\":\"ingestion-service\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":140.9}},{\"name\":\"ingestion-service-f686df7fd-sxq4z\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":1,\"node\":\"lakehouse-worker2\",\"age_minutes\":386.3,\"last_termination\":{\"container\":\"ingestion-service\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":140.9}}]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 5,
+   "tool": "get_kafka_status",
+   "arguments": {},
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"strimzi\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":null,\"message\":\"\"}],\"kafka_version\":\"4.3.1\"},\"brokers\":[{\"name\":\"lakehouse-dual-role-0\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":2,\"node\":\"lakehouse-worker2\",\"age_minutes\":1816.9,\"last_termination\":{\"container\":\"kafka\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":140.9}},{\"name\":\"lakehouse-dual-role-1\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":1,\"node\":\"lakehouse-worker3\",\"age_minutes\":236.7,\"last_termination\":{\"container\":\"kafka\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":140.9}},{\"name\":\"lakehouse-dual-role-2\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":2,\"node\":\"lakehouse-worker\",\"age_minutes\":1816.4,\"last_termination\":{\"container\":\"kafka\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":140.9}}],\"metrics\":{\"brokers_scraped_up\":{\"lakehouse-dual-role-0\":true,\"lakehouse-dual-role-1\":true,\"lakehouse-dual-role-2\":true},\"under_replicated_partitions\":0.0,\"under_min_isr_partitions\":0.0,\"offline_partitions\":0.0,\"active_controllers\":1.0},\"consumer_lag\":{\"flink-events-to-iceberg\":650.0}}",
+   "replay_miss": false
+  },
+  {
+   "seq": 6,
+   "tool": "search_runbooks",
+   "arguments": {
+    "query": "FlinkCheckpointsStalled checkpoint failure"
+   },
+   "is_error": true,
+   "duration_ms": 0,
+   "result": "data source error: no data returned for this request",
+   "replay_miss": true
+  },
+  {
+   "seq": 7,
+   "tool": "get_events",
+   "arguments": {
+    "namespace": "apps",
+    "minutes": 30
+   },
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"namespace\":\"apps\",\"event_count\":2,\"events\":[{\"minutes_ago\":1.9,\"type\":\"Warning\",\"reason\":\"JobException\",\"object\":\"FlinkDeployment/events-to-iceberg\",\"count\":1,\"message\":\"org.apache.flink.util.FlinkExpectedException: The TaskExecutor is shutting down.\\n\\tat org.apache.flink.runtime.taskexecutor.TaskExecutor.onStop(TaskExecutor.java:523)\\n\\tat org.apache.flink.runtime.rpc.RpcEndpoint.internalCallOnStop(RpcEndpoint.java:255)\\n\\tat org.apache.flink.runtime.rpc.pekko.PekkoRpcA... [191 chars cut]\"},{\"minutes_ago\":27.6,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/iceberg-exporter-57567747cd-czzt2\",\"count\":2,\"message\":\"Readiness probe failed: Get \\\"http://10.244.2.41:9400/health/ready\\\": dial tcp 10.244.2.41:9400: connect: connection refused\"}]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 8,
+   "tool": "get_pod_logs",
+   "arguments": {
+    "namespace": "apps",
+    "pod": "events-to-iceberg-675465b97d-gpxtd",
+    "container": "flink-main-container",
+    "tail": 60
+   },
+   "is_error": true,
+   "duration_ms": 0,
+   "result": "data source error: no data returned for this request",
+   "replay_miss": true
+  },
+  {
+   "seq": 9,
+   "tool": "get_nodes",
+   "arguments": {},
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"nodes\":[{\"name\":\"lakehouse-control-plane\",\"ready\":true,\"zone\":null,\"problems\":[],\"unschedulable\":false,\"taints\":[\"node-role.kubernetes.io/control-plane:NoSchedule\"]},{\"name\":\"lakehouse-worker\",\"ready\":true,\"zone\":\"zone-a\",\"problems\":[],\"unschedulable\":false,\"taints\":[]},{\"name\":\"lakehouse-worker2\",\"ready\":true,\"zone\":\"zone-b\",\"problems\":[],\"unschedulable\":false,\"taints\":[]},{\"name\":\"lakehouse-worker3\",\"ready\":true,\"zone\":\"zone-c\",\"problems\":[],\"unschedulable\":false,\"taints\":[]}]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 10,
+   "tool": "get_pod_logs",
+   "arguments": {
+    "namespace": "apps",
+    "pod": "events-to-iceberg-taskmanager-2-2",
+    "tail": 50
+   },
+   "is_error": true,
+   "duration_ms": 0,
+   "result": "data source error: no data returned for this request",
+   "replay_miss": true
+  },
+  {
+   "seq": 11,
+   "tool": "query_loki",
+   "arguments": {
+    "query": "{namespace=\"apps\", pod=~\"events-to-iceberg.*\"} |= \"TaskExecutor\" | line_format \"{{.pod}}: {{.message}}\"",
+    "minutes": 10,
+    "limit": 30
+   },
+   "is_error": true,
+   "duration_ms": 0,
+   "result": "data source error: no data returned for this request",
+   "replay_miss": true
+  },
+  {
+   "seq": 12,
+   "tool": "query_prometheus",
+   "arguments": {
+    "query": "flink_jobmanager_job_numberOfFailedCheckpoints{job=\"apps/events-to-iceberg\"}",
+    "range_minutes": 15,
+    "step_seconds": 60
+   },
+   "is_error": true,
+   "duration_ms": 0,
+   "result": "data source error: no data returned for this request",
+   "replay_miss": true
+  }
+ ],
+ "turns": 6,
+ "usage": {
+  "input": 40371,
+  "output": 4034,
+  "cache_read": 20700,
+  "cache_write": 0
+ },
+ "models_used": [
+  "claude-sonnet-4-6"
+ ],
+ "unsupported_evidence": [],
+ "reasoning_summaries": [
+  "Let me investigate the Flink checkpoint failures alert. I'll start by checking multiple things in parallel: the Flink job status, firing alerts, and the runbook.",
+  "Let me look at more details. The Flink job has:\n- uptime_seconds: 96 (very low, only about 1.6 minutes!)\n- restarts_last_15m: 1.018 (about 1 restart)\n- failed_checkpoints_last_10m: 2.104\n- last_checkpoint_duration_ms: 480ms (normal)\n- consumer_lag: 650\n\nThe taskmanager pod `events-to-iceberg-taskmanager-2-2` has age_minutes: 1.9 which matches the uptime. The jobmanager had a previous termination with exit_code 255 \"Unknown\" ~140 minutes ago, and started 139.4 minutes ago - that's consistent. Looking at the taskmanager's 1.9 minutes of age against the 96-second job uptime, I'm now wondering whether its recent restart is behind the checkpoint failures. Next I'll check the runbook for FlinkCheckpointsStalled.\n\nI'll check the pods in the apps namespace and the Kafka status next, since the checkpoint failures could be tied to Kafka connectivity.\n\n",
+  "Now I can see a clearer picture:\n\n1. The taskmanager `events-to-iceberg-taskmanager-2-2` only has age_minutes of 1.9 - it was just created/restarted.\n2. All the pods had previous terminations ~140.9 minutes ago with exit_code 255 \"Unknown\" reason - this suggests a node failure or similar event ~141 minutes ago.\n3. The Flink job has uptime_seconds of only 96 seconds - it just (re)started very recently, only about 1.6 minutes ago.\n4. The jobmanager started ~139 minutes ago, but the job uptime is only 96 seconds. The job itself seems to have restarted, since its uptime is only 96 seconds even though the jobmanager started about 139 minutes ago. The restart counter shows one restart in the last 15 minutes, which backs that up. The taskmanager was created roughly 1.9 minutes ago, which lines up with the job's short uptime, so I'm checking whether the taskmanager's creation and the job restart happened together.\n\nThe consumer lag is only 650, which is fairly modest. I'll check the taskmanager logs, since it only just came up, and look at node events in case something happened on the host. I'll also pull the events in the apps namespace to see what happened to that taskmanager.\n\n",
+  "The key event is:\n- 1.9 minutes ago: `JobException` on `FlinkDeployment/events-to-iceberg` with message \"The TaskExecutor is shutting down.\" - This is the taskmanager shutting down unexpectedly, which caused the job to fail and restart.\n\nThe taskmanager `events-to-iceberg-taskmanager-2-2` has age_minutes of 1.9 - it was just created, and the job restarted because the previous taskmanager shut down.\n\nThis is what caused the checkpoint failures. The job is now RUNNING with job_state RUNNING, the new taskmanager is up, and it's recovering. I'm checking the taskmanager logs and nodes to see why it shut down, and whether there was an earlier one that failed. I also want to confirm the checkpoints are completing again, since about 25 in five minutes fits the 10-second interval.\n\nThe job's uptime is only 96 seconds and it restarted about 1.6 minutes ago, so the failing checkpoints were from the transition and it's checkpointing normally now. Next I'll check the nodes for any sign of a node-level problem and look for an earlier taskmanager pod or its logs.\n\n",
+  "All nodes are healthy. The checkpoint failures were caused by the TaskManager shutting down unexpectedly. The job has now restarted and appears to be running normally again with:\n- completed_checkpoints_last_5m: 24.995 (normal rate)\n- job state: RUNNING\n\nThe event message showed \"The TaskExecutor is shutting down\" - this is the direct cause of the checkpoint failures.\n\nThe consumer lag of 650 is worth noting - the job is catching up after the restart.\n\nLet me check if there's a previous version of the taskmanager pod or look at the previous taskmanager pod.\n\nActually, since I can't get logs from either Flink pod, let me check Loki for more context on why the taskmanager shut down.",
+  "Let me try different metrics to understand the situation better.\n\nBased on what I know:\n1. The Flink job had a taskmanager shut down (~1.9 minutes ago) with the message \"The TaskExecutor is shutting down.\"\n2. This caused the job to restart (uptime: 96 seconds, restarts_last_15m: ~1)\n3. The job is now RUNNING (STABLE lifecycle state)\n4. Checkpoints are now completing successfully (24.995 in the last 5 minutes)\n5. Only 2.1 failed checkpoints in the last 10 minutes (which would be from the restart transition)\nConsumer lag is at 650 and should drop as the job catches up. All the nodes look healthy, and the taskmanager is a fresh pod on lakehouse-worker3 that came up about two minutes ago. The checkpoint failures look transient, tied to the restart, so I'm weighing whether the lag needs any action.\n\nThe job's checkpoints are succeeding again, 25 in the last five minutes, so the failures were tied to the taskmanager restart. I'm weighing whether `transient_or_resolved` fits better than `flink_checkpoint_failure`, since the system has already recovered on its own. The alert still fires, though, and I still need to work out why the taskmanager shut down.\n\nThe node checks out as healthy, so this wasn't a node failure. The taskmanager could have been OOMKilled, preempted, or something else, and without logs I can't pin down which. I'll classify this as `flink_checkpoint_failure` with `transient_or_resolved`, at medium confidence since the shutdown cause is still unexplained.\n\n"
+ ],
+ "output_retries": [],
+ "trace_id": "",
+ "error": ""
+}

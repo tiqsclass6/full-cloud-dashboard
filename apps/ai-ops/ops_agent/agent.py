@@ -199,9 +199,17 @@ class Agent:
 
         @agent.output_validator
         def investigated(output: Diagnosis) -> Diagnosis:
-            # Seen live: a first-turn "diagnosis" with no tool calls and no evidence ("Investigating root cause now.").
-            if not inv.tool_calls or not output.evidence:
-                raise ModelRetry("Investigate with the tools first, then answer with evidence from their results.")
+            # Seen live and in evals: a first-turn "diagnosis" with no tool calls ("Investigating root cause now.").
+            if not inv.tool_calls:
+                raise ModelRetry("You have not called any tools yet. Call the tools first; return the diagnosis "
+                                 "only after you have their results.")
+            if not output.evidence:
+                raise ModelRetry("The diagnosis has no evidence. Add evidence items from the tool results you received.")
+            called = {c.tool for c in inv.tool_calls if not c.is_error}
+            uncalled = sorted({e.tool for e in output.evidence} - called)
+            if uncalled:
+                raise ModelRetry(f"Evidence cites tools with no successful call in this investigation: {', '.join(uncalled)}. "
+                                 "Cite only tools whose calls returned data, or call them first.")
             return output
         # Captured even when the run fails, so tokens spent on a refused or over-budget run are recorded.
         with capture_run_messages() as messages:

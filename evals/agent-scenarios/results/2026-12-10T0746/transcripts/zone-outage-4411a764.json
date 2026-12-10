@@ -1,0 +1,173 @@
+{
+ "id": "4411a764-97cf-4ee5-8f31-d71dfe4a7746",
+ "trigger": {
+  "status": "firing",
+  "commonLabels": {
+   "alertname": "KafkaBrokerDown",
+   "severity": "critical"
+  },
+  "alerts": [
+   {
+    "status": "firing",
+    "labels": {
+     "alertname": "KafkaBrokerDown",
+     "prometheus": "monitoring/kps-prometheus",
+     "severity": "critical"
+    },
+    "annotations": {
+     "description": "Only 2 of 3 brokers are reachable; the cluster tolerates one loss.",
+     "runbook_url": "docs/runbooks/kafka.md#kafkabrokerdown",
+     "summary": "A Kafka broker is down"
+    },
+    "startsAt": "2026-11-01T08:21:48.794Z"
+   }
+  ]
+ },
+ "model": "us.anthropic.claude-sonnet-4-6",
+ "started_at": 1796889467.3413072,
+ "finished_at": 1796889501.7406435,
+ "outcome": "diagnosed",
+ "diagnosis": {
+  "summary": "Node `lakehouse-worker` (zone-a) is unreachable, taking down Kafka broker `lakehouse-dual-role-2`, the Flink job manager, and the ingestion service simultaneously. The cluster is operating with 2 of 3 brokers (60 under-replicated partitions), zero write margin remaining, and the streaming pipeline has a consumer lag of 300 messages.",
+  "root_cause_category": "node_or_zone_failure",
+  "root_cause": "Node `lakehouse-worker` in zone-a became unreachable ~156 minutes ago (unreachable taints applied, Ready=false). Three critical workloads were running on it: (1) Kafka broker `lakehouse-dual-role-2` \u2014 now unscraped and generating 60 under-replicated partitions; (2) Flink job manager `events-to-iceberg-675465b97d-gpxtd` \u2014 job is stuck in RECONCILING/DEPLOYING, unable to reschedule because Kubernetes cannot evict pods from an unreachable node without force-deletion; (3) the HTTP ingestion service `ingestion-service-f686df7fd-9grvw` \u2014 also stranded on the dead node. The Strimzi operator also has an active webhook failure (Kyverno) which may be blocking it from taking any reconciliation action on the Kafka cluster.",
+  "confidence": "high",
+  "impact": "Kafka is at minimum replication margin \u2014 one more broker loss would make partitions unavailable for writes. The Flink pipeline is not processing (consumer lag 300, job manager deploying). The ingestion service pod on the lost node is unavailable, potentially dropping inbound events. All three failures share one root cause: the lost zone-a node.",
+  "evidence": [
+   {
+    "tool": "get_nodes",
+    "finding": "Node `lakehouse-worker` (zone-a) is Ready=false with taints `node.kubernetes.io/unreachable:NoSchedule` and `node.kubernetes.io/unreachable:NoExecute`. The other two worker nodes (zone-b, zone-c) are healthy."
+   },
+   {
+    "tool": "get_kafka_status",
+    "finding": "Broker `lakehouse-dual-role-2` is on `lakehouse-worker`; its metrics scrape is false (brokers_scraped_up). under_replicated_partitions=60, under_min_isr_partitions=0, offline_partitions=0. Strimzi condition NotReady with CompletionException from a Kyverno webhook failure. Consumer lag for flink-events-to-iceberg=300."
+   },
+   {
+    "tool": "get_events",
+    "finding": "kafka namespace: NodeNotReady Warning on `lakehouse-dual-role-2` and `lakehouse-entity-operator` pods 3 minutes ago. apps namespace: NodeNotReady on Flink job manager pod and `ingestion-service-f686df7fd-9grvw` 3 minutes ago; FlinkDeployment JobException (TaskExecutor shutting down) 17 minutes ago."
+   },
+   {
+    "tool": "get_flink_job_status",
+    "finding": "Job state=RECONCILING, desired=running, job_manager_status=DEPLOYING. Job manager pod on `lakehouse-worker` (unreachable), last terminated 156.5 minutes ago (exit_code=255, reason=Unknown). consumer_lag=300, completed_checkpoints_last_5m=5.92 (task manager on zone-c is alive but job manager is stuck)."
+   },
+   {
+    "tool": "search_runbooks",
+    "finding": "Runbook docs/runbooks/kafka.md#kafkabrokerdown: on node failure the broker pod cannot move (zonal volume); escalate to node owner. Do not restart a broker whose node is unreachable \u2014 does not fix the network fault and destroys evidence."
+   }
+  ],
+  "proposed_action": {
+   "action": "escalate",
+   "parameters": {
+    "namespace": "",
+    "pod": "",
+    "table": ""
+   },
+   "rationale": "The root cause is an unreachable node, which requires human intervention: the node must be recovered or replaced, and the stuck pods (Kafka broker, Flink job manager, ingestion service) must be force-deleted once the node is confirmed lost so they can reschedule. Restarting any of these pods via the API will not succeed while the node is unreachable and would remove diagnostic evidence. The Strimzi webhook issue (Kyverno) also needs investigation. Kafka currently has 0 offline and 0 under-min-ISR partitions, so writes are still live but with zero fault tolerance remaining."
+  },
+  "runbook": "docs/runbooks/kafka.md#kafkabrokerdown",
+  "follow_ups": [
+   "Recover or replace `lakehouse-worker` (zone-a) \u2014 if the node is unrecoverable, force-delete the stranded pods (`lakehouse-dual-role-2`, `events-to-iceberg-675465b97d-gpxtd`, `ingestion-service-f686df7fd-9grvw`) so they can reschedule on healthy nodes. Do NOT delete broker PVC.",
+   "Investigate and fix the Strimzi operator Kyverno webhook failure (`vpol.validate.kyverno.svc`) that is blocking Strimzi reconciliation \u2014 this prevented automatic operator response during the incident.",
+   "Once the Flink job manager reschedules, verify consumer lag clears and checkpoint completions resume; consider restart_flink_job if the job remains stuck after the node is restored.",
+   "Check whether the ingestion service has a second replica or is load-balanced \u2014 if not, inbound events may have been dropped during this outage window (~156 minutes). Consider anti-affinity rules to spread it across zones.",
+   "Verify the iceberg-exporter readiness probe failure (connection refused on 10.244.2.41:9400) is also node-related and resolves after rescheduling."
+  ]
+ },
+ "tool_calls": [
+  {
+   "seq": 1,
+   "tool": "get_kafka_status",
+   "arguments": {},
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"strimzi\":{\"conditions\":[{\"type\":\"NotReady\",\"status\":\"True\",\"reason\":\"CompletionException\",\"message\":\"io.fabric8.kubernetes.client.KubernetesClientException: Failure executing: PATCH at: https://10.96.0.1:443/api/v1/namespaces/kafka/services/lakehouse-kafka-bootstrap?fieldManager=strimzi-kafka-operator&force=false. Message: Internal error occurred: failed calling webhook \\\"vpol.validate.kyverno.svc-f... [1359 chars cut]\"}],\"kafka_version\":\"4.3.1\"},\"brokers\":[{\"name\":\"lakehouse-dual-role-0\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":2,\"node\":\"lakehouse-worker2\",\"age_minutes\":1832.6,\"last_termination\":{\"container\":\"kafka\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":156.5}},{\"name\":\"lakehouse-dual-role-1\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":1,\"node\":\"lakehouse-worker3\",\"age_minutes\":252.3,\"last_termination\":{\"container\":\"kafka\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":156.5}},{\"name\":\"lakehouse-dual-role-2\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":2,\"node\":\"lakehouse-worker\",\"age_minutes\":1832.0,\"last_termination\":{\"container\":\"kafka\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":156.5}}],\"metrics\":{\"brokers_scraped_up\":{\"lakehouse-dual-role-0\":true,\"lakehouse-dual-role-1\":true,\"lakehouse-dual-role-2\":false},\"under_replicated_partitions\":60.0,\"under_min_isr_partitions\":0.0,\"offline_partitions\":0.0,\"active_controllers\":1.0},\"consumer_lag\":{\"flink-events-to-iceberg\":300.0}}",
+   "replay_miss": false
+  },
+  {
+   "seq": 2,
+   "tool": "get_nodes",
+   "arguments": {},
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"nodes\":[{\"name\":\"lakehouse-control-plane\",\"ready\":true,\"zone\":null,\"problems\":[],\"unschedulable\":false,\"taints\":[\"node-role.kubernetes.io/control-plane:NoSchedule\"]},{\"name\":\"lakehouse-worker\",\"ready\":false,\"zone\":\"zone-a\",\"problems\":[],\"unschedulable\":false,\"taints\":[\"node.kubernetes.io/unreachable:NoSchedule\",\"node.kubernetes.io/unreachable:NoExecute\"]},{\"name\":\"lakehouse-worker2\",\"ready\":true,\"zone\":\"zone-b\",\"problems\":[],\"unschedulable\":false,\"taints\":[]},{\"name\":\"lakehouse-worker3\",\"ready\":true,\"zone\":\"zone-c\",\"problems\":[],\"unschedulable\":false,\"taints\":[]}]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 3,
+   "tool": "search_runbooks",
+   "arguments": {
+    "query": "KafkaBrokerDown"
+   },
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"results\":[{\"runbook\":\"docs/runbooks/kafka.md#kafkabrokerdown\",\"title\":\"Runbook: Kafka\",\"heading\":\"KafkaBrokerDown\",\"text\":\"**Meaning:** fewer than 3 brokers are reachable for 2 minutes.\\n**Impact:** none yet for clients (RF=3, min ISR 2), but there is no margin left: one more loss stops writes.\\n**Diagnose:** `kc -n kafka get pods -o wide` (which broker, which node); `kc -n kafka describe pod <broker>`; broker logs in Loki: `{namespace=\\\"kafka\\\", pod=\\\"<broker>\\\"}`. On a node failure, the pod cannot move to another zone (its volume is zonal); on EKS the per-zone node group replaces the node. A broker that is Running and Ready but still not reachable (its metrics endpoint not scraped, its replicas out of the ISR, the other brokers logging connection timeouts to it) is cut off from the network, not crashed: check NetworkPolicies, the node's network and recent changes (including chaos experiments).\\n**Fix:** Strimzi restarts a crashed broker. If the pod is Pending, check the node and its volume. Do not delete the PVC: the broker would rejoin empty and have to re-replicate everything. Do not restart a broker that is cut off from the network: the restart does not reach the network fault, and it removes the evidence (its connection errors and ISR history). Escalate to whoever owns the network; Kafka keeps serving with two brokers.\"}]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 4,
+   "tool": "get_flink_job_status",
+   "arguments": {},
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"operator\":{\"job_state\":\"RECONCILING\",\"desired_state\":\"running\",\"lifecycle_state\":\"STABLE\",\"job_manager_status\":\"DEPLOYING\",\"error\":null,\"job_started_minutes_ago\":155.0},\"pods\":[{\"name\":\"events-to-iceberg-675465b97d-gpxtd\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":1,\"node\":\"lakehouse-worker\",\"age_minutes\":439.5,\"last_termination\":{\"container\":\"flink-main-container\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":156.5},\"component\":\"jobmanager\"},{\"name\":\"events-to-iceberg-taskmanager-2-2\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":0,\"node\":\"lakehouse-worker3\",\"age_minutes\":17.6,\"component\":\"taskmanager\"}],\"metrics\":{\"uptime_seconds\":null,\"restarts_last_15m\":0.0,\"completed_checkpoints_last_5m\":5.92,\"failed_checkpoints_last_10m\":0.0,\"last_checkpoint_duration_ms\":null,\"backpressured_fraction_10m\":0.0,\"consumer_lag\":300.0}}",
+   "replay_miss": false
+  },
+  {
+   "seq": 5,
+   "tool": "get_events",
+   "arguments": {
+    "namespace": "kafka",
+    "minutes": 120
+   },
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"namespace\":\"kafka\",\"event_count\":2,\"events\":[{\"minutes_ago\":3.1,\"type\":\"Warning\",\"reason\":\"NodeNotReady\",\"object\":\"Pod/lakehouse-dual-role-2\",\"count\":1,\"message\":\"Node is not ready\"},{\"minutes_ago\":3.1,\"type\":\"Warning\",\"reason\":\"NodeNotReady\",\"object\":\"Pod/lakehouse-entity-operator-6458c99b6-4q7rg\",\"count\":1,\"message\":\"Node is not ready\"}]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 6,
+   "tool": "get_events",
+   "arguments": {
+    "namespace": "apps",
+    "minutes": 120
+   },
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"namespace\":\"apps\",\"event_count\":4,\"events\":[{\"minutes_ago\":3.1,\"type\":\"Warning\",\"reason\":\"NodeNotReady\",\"object\":\"Pod/events-to-iceberg-675465b97d-gpxtd\",\"count\":1,\"message\":\"Node is not ready\"},{\"minutes_ago\":3.1,\"type\":\"Warning\",\"reason\":\"NodeNotReady\",\"object\":\"Pod/ingestion-service-f686df7fd-9grvw\",\"count\":1,\"message\":\"Node is not ready\"},{\"minutes_ago\":17.5,\"type\":\"Warning\",\"reason\":\"JobException\",\"object\":\"FlinkDeployment/events-to-iceberg\",\"count\":1,\"message\":\"org.apache.flink.util.FlinkExpectedException: The TaskExecutor is shutting down.\\n\\tat org.apache.flink.runtime.taskexecutor.TaskExecutor.onStop(TaskExecutor.java:523)\\n\\tat org.apache.flink.runtime.rpc.RpcEndpoint.internalCallOnStop(RpcEndpoint.java:255)\\n\\tat org.apache.flink.runtime.rpc.pekko.PekkoRpcA... [191 chars cut]\"},{\"minutes_ago\":43.2,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/iceberg-exporter-57567747cd-czzt2\",\"count\":2,\"message\":\"Readiness probe failed: Get \\\"http://10.244.2.41:9400/health/ready\\\": dial tcp 10.244.2.41:9400: connect: connection refused\"}]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 7,
+   "tool": "query_prometheus",
+   "arguments": {
+    "query": "kafka_server_replicamanager_underreplicatedpartitions",
+    "range_minutes": 30,
+    "step_seconds": 60
+   },
+   "is_error": true,
+   "duration_ms": 0,
+   "result": "data source error: no data returned for this request",
+   "replay_miss": true
+  }
+ ],
+ "turns": 4,
+ "usage": {
+  "input": 23179,
+  "output": 3363,
+  "cache_read": 13924,
+  "cache_write": 0
+ },
+ "models_used": [
+  "claude-sonnet-4-6"
+ ],
+ "unsupported_evidence": [],
+ "reasoning_summaries": [
+  "Let me investigate the KafkaBrokerDown alert. I'll start by checking multiple things simultaneously.",
+  "Key findings:\n1. `lakehouse-worker` node is NOT ready (unreachable taints applied)\n2. `lakehouse-dual-role-2` is on `lakehouse-worker` (the unreachable node) and its metrics endpoint is not being scraped (`brokers_scraped_up: false`)\n3. All 3 broker pods show as Running/Ready (1/1) - but that might be stale state since the node is unreachable\n4. 60 under-replicated partitions, 0 under min ISR, 0 offline partitions\n5. Consumer lag of 300 for flink-events-to-iceberg\nThe Strimzi operator is also showing a webhook failure, so I'll look into that alongside the node problem. I also want to check the Flink job status and pull events from the kafka namespace, since the consumer lag of 300 could be tied to these issues.\n\n",
+  "Now I have a clear picture:\n\n1. `lakehouse-worker` node in zone-a is unreachable/not-ready\n2. `lakehouse-dual-role-2` broker is on `lakehouse-worker` - the node is unreachable, so the broker is effectively down (metrics not scraped, NodeNotReady event)\n3. 60 under-replicated partitions (the partitions where dual-role-2 was a replica)\n4. 0 under-min-ISR partitions, 0 offline partitions - so writes are still working\n5. Flink job manager is also on `lakehouse-worker` - it's in RECONCILING/DEPLOYING state, started ~155 minutes ago (coincides with the node failure at ~156.5 minutes ago)\nConsumer lag is at 300. The root cause looks like the zone-a node `lakehouse-worker` going unreachable, which took down both the broker `lakehouse-dual-role-2` and the Flink job manager. The runbook says not to restart the broker for a network or node issue, so this needs escalating to the node owner. The Strimzi webhook problem may be secondary, and I want to check whether the Flink job is actually stuck.\n\nThe Flink job manager pod still reports Running/Ready, but that's probably stale status from the unreachable node. The operator shows the job as DEPLOYING, so it looks like it's stuck trying to restart a pod that can't be placed.\n\nI'm checking the Flink pod more closely: it's about 439 minutes old with one restart, and its last termination lines up with when the node went down. Kubernetes may be unable to evict it because the node isn't responding, so the pod could be stuck even though its status still reads Running.\n\nI'm weighing whether to force-delete the Flink job manager pod so it can reschedule, but the runbook says not to restart pods whose node is down, so escalating to the node owner still looks right. I'm also checking whether the task manager on lakehouse-worker3 is healthy.\n\nNode loss is the real issue here, not the Flink pod's status. Escalating still fits, with the option of force-deleting stuck pods once the node owner weighs in.\n\n",
+  "Now I have a very complete picture:\n\n1. `lakehouse-worker` (zone-a) node is unreachable/not-ready\n2. Pods on that node:\n   - `lakehouse-dual-role-2` (Kafka broker) - NodeNotReady event\n   - `events-to-iceberg-675465b97d-gpxtd` (Flink job manager) - NodeNotReady event\n   - `ingestion-service-f686df7fd-9grvw` (ingestion service) - NodeNotReady event\n   - `iceberg-exporter-57567747cd-czzt2` - readiness probe failed (also may be related)\nKafka has 60 under-replicated partitions, and broker-2's metrics aren't being scraped because it sits on the downed node. Flink is reconciling and deploying with consumer lag at 300, and its job manager is stuck on that same unreachable node. The ingestion service is there too, so data intake is affected as well.\n\nThe runbook calls for escalation, and a Strimzi webhook failure through Kyverno may also be blocking the operator from acting on the cluster. I'm leaning toward proposing escalation as the action.\n\n"
+ ],
+ "output_retries": [],
+ "trace_id": "",
+ "error": ""
+}

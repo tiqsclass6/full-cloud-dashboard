@@ -141,6 +141,22 @@ require() {
   done
 }
 
+# Gradle needs a JDK to launch; toolchains pick the language version. JAVA_HOME on this machine may name a missing install.
+ensure_java() {
+  if [ -n "${JAVA_HOME:-}" ] && [ -x "${JAVA_HOME}/bin/java" ]; then
+    return 0
+  fi
+  local candidate
+  for candidate in "/c/Program Files/OpenJDK/jdk-25" "/c/Program Files/OpenJDK/jdk-27" "/usr/lib/jvm/java-21-openjdk-amd64"; do
+    if [ -x "${candidate}/bin/java" ]; then
+      export JAVA_HOME="${candidate}"
+      return 0
+    fi
+  done
+  echo "JAVA_HOME is unset and no JDK was found" >&2
+  return 1
+}
+
 # docker_build [docker build args...]: for IMAGE_PLATFORM; DOCKER_BUILD_FLAGS="--pull --no-cache" forces a clean build.
 docker_build() {
   # shellcheck disable=SC2086  # flags are split on purpose

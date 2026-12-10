@@ -1,16 +1,52 @@
 # One role per service account. The OIDC subject is that account and no other.
 locals {
   irsa = {
-    ebs-csi                      = { namespace = "kube-system", service_account = "ebs-csi-controller-sa" }
-    flink-jobs                   = { namespace = "apps", service_account = "flink" }
-    spark-jobs                   = { namespace = "apps", service_account = "spark-operator-spark" }
-    external-secrets             = { namespace = "external-secrets", service_account = "external-secrets" }
-    kyverno-admission            = { namespace = "kyverno", service_account = "kyverno-admission-controller" }
-    iceberg-exporter             = { namespace = "apps", service_account = "iceberg-exporter" }
-    ops-agent                    = { namespace = "ai-ops", service_account = "ops-agent" }
-    hermes                       = { namespace = "ai-ops", service_account = "hermes" }
-    aws-load-balancer-controller = { namespace = "kube-system", service_account = "aws-load-balancer-controller" }
+    ebs-csi = {
+      namespace       = "kube-system"
+      service_account = "ebs-csi-controller-sa"
+    }
+
+    flink-jobs = {
+      namespace       = "apps"
+      service_account = "flink"
+    }
+
+    spark-jobs = {
+      namespace       = "apps"
+      service_account = "spark-operator-spark"
+    }
+
+    external-secrets = {
+      namespace       = "external-secrets"
+      service_account = "external-secrets"
+    }
+
+    kyverno-admission = {
+      namespace       = "kyverno"
+      service_account = "kyverno-admission-controller"
+    }
+
+    iceberg-exporter = {
+      namespace       = "apps"
+      service_account = "iceberg-exporter"
+    }
+
+    ops-agent = {
+      namespace       = "ai-ops"
+      service_account = "ops-agent"
+    }
+
+    hermes = {
+      namespace       = "ai-ops"
+      service_account = "hermes"
+    }
+
+    aws-load-balancer-controller = {
+      namespace       = "kube-system"
+      service_account = "aws-load-balancer-controller"
+    }
   }
+
   oidc_issuer = replace(module.eks.cluster_oidc_issuer_url, "https://", "")
 }
 
@@ -23,11 +59,13 @@ data "aws_iam_policy_document" "irsa_trust" {
       type        = "Federated"
       identifiers = [module.eks.oidc_provider_arn]
     }
+
     condition {
       test     = "StringEquals"
       variable = "${local.oidc_issuer}:sub"
       values   = ["system:serviceaccount:${each.value.namespace}:${each.value.service_account}"]
     }
+
     condition {
       test     = "StringEquals"
       variable = "${local.oidc_issuer}:aud"
@@ -53,6 +91,7 @@ data "aws_iam_policy_document" "lakehouse_jobs" {
     actions   = ["s3:ListBucket", "s3:GetBucketLocation"]
     resources = [aws_s3_bucket.lakehouse["warehouse"].arn, aws_s3_bucket.lakehouse["checkpoints"].arn]
   }
+
   statement {
     sid = "ReadWriteObjects"
     actions = [
@@ -61,11 +100,13 @@ data "aws_iam_policy_document" "lakehouse_jobs" {
     ]
     resources = ["${aws_s3_bucket.lakehouse["warehouse"].arn}/*", "${aws_s3_bucket.lakehouse["checkpoints"].arn}/*"]
   }
+
   statement {
     sid       = "UseDataKey"
     actions   = ["kms:Decrypt", "kms:GenerateDataKey", "kms:DescribeKey"]
     resources = [aws_kms_key.lakehouse.arn]
   }
+
   # No glue:DeleteTable: the jobs never drop a table.
   statement {
     sid = "IcebergGlueCatalog"
@@ -98,6 +139,7 @@ data "aws_iam_policy_document" "external_secrets" {
     actions   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
     resources = [aws_db_instance.postgres.master_user_secret[0].secret_arn, aws_secretsmanager_secret.grafana_admin.arn]
   }
+
   statement {
     sid       = "DecryptGrafanaSecret"
     actions   = ["kms:Decrypt"]
@@ -121,16 +163,19 @@ data "aws_iam_policy_document" "iceberg_exporter" {
     actions   = ["s3:ListBucket", "s3:GetBucketLocation"]
     resources = [aws_s3_bucket.lakehouse["warehouse"].arn]
   }
+
   statement {
     sid       = "ReadMetadataAndManifests"
     actions   = ["s3:GetObject"]
     resources = ["${aws_s3_bucket.lakehouse["warehouse"].arn}/*"]
   }
+
   statement {
     sid       = "DecryptWarehouse"
     actions   = ["kms:Decrypt", "kms:DescribeKey"]
     resources = [aws_kms_key.lakehouse.arn]
   }
+
   statement {
     sid     = "ReadGlueCatalog"
     actions = ["glue:GetDatabase", "glue:GetTable", "glue:GetTables"]

@@ -8,6 +8,7 @@ resource "aws_secretsmanager_secret" "grafana_admin" {
   name        = "${local.name}/grafana-admin"
   description = "Grafana admin login (synced to monitoring/grafana-admin)"
   kms_key_id  = aws_kms_key.lakehouse.arn
+
   # Ephemeral environment: delete immediately on destroy instead of a 7-30 day recovery window.
   recovery_window_in_days = 0
 }

@@ -18,7 +18,7 @@ from pyspark.sql import DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 from pyspark.sql import types as T
 
-from lakehouse_jobs.common import build_session, emit_summary, utc_timestamp_literal
+from lakehouse_jobs.common import build_session, emit_summary, qualified_table, utc_timestamp_literal
 
 DEFAULT_EVENTS = "lakehouse.lakehouse.events"
 DEFAULT_SKIPPED = "lakehouse.lakehouse.events_skipped"
@@ -63,6 +63,7 @@ def window_offsets(spark: SparkSession, events: str, skipped: str, start: dateti
                    slack: timedelta) -> DataFrame:
     """Records whose Kafka timestamp is within `slack` of [start, end), in one scan of each table (the filter lets
     Iceberg skip files). Rows written before the lineage columns existed are left out."""
+    events, skipped = qualified_table(events), qualified_table(skipped)
     lo, hi = utc_timestamp_literal(start - slack), utc_timestamp_literal(end + slack)
     where = f"kafka_offset IS NOT NULL AND kafka_timestamp >= TIMESTAMP '{lo}' AND kafka_timestamp < TIMESTAMP '{hi}'"
     marker = f"split(attributes['{REPLAY_MARKER}'], ':')"
@@ -232,6 +233,7 @@ def reconcile(offsets: DataFrame, ranges: list, end: datetime) -> dict:
 
 def ensure_replayed_columns(spark: SparkSession, target: str) -> None:
     """Tables created before replays were counted get the column (metadata only; older runs read null)."""
+    target = qualified_table(target)
     schema = spark.table(target).schema
     if "replayed" not in schema.fieldNames():
         spark.sql(f"ALTER TABLE {target} ADD COLUMN replayed bigint")
@@ -241,6 +243,7 @@ def ensure_replayed_columns(spark: SparkSession, target: str) -> None:
 
 def write_result(spark: SparkSession, target: str, run_at: datetime, start: datetime, end: datetime,
                  result: dict, expected_interval_seconds: int = 0) -> None:
+    target = qualified_table(target)
     spark.sql(TARGET_DDL.format(target=target))
     ensure_replayed_columns(spark, target)
     schema = spark.table(target).schema

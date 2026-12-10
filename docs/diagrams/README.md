@@ -52,7 +52,7 @@ MSYS_NO_PATHCONV=1 docker run --rm -v "$(cygpath -w "$PWD/docs/diagrams"):/w" -w
 
 ## **Logos and trademarks**
 
-The diagrams use the official [**AWS Architecture Icons**](https://aws.amazon.com/architecture/icons/), the Apache Flink and Apache Iceberg logos from the projects' websites, and other technology logos from [**Devicon**](https://devicon.dev/).
+The diagrams use the official [**AWS Architecture Icons**](https://aws.amazon.com/architecture/icons/), the Apache Flink and Apache Iceberg logos from the projects' websites, the [**Docker logo**](https://www.docker.com/company/newsroom/media-resources/), and other technology logos from [**Devicon**](https://devicon.dev/).
 
 - The logos are used only to identify the technology each box stands for. They do not imply endorsement by, or affiliation with, any of these projects or companies.
 - All names and logos are trademarks of their respective owners. Apache Kafka, Apache Flink, Apache Spark and Apache Iceberg are trademarks of the Apache Software Foundation. AWS and the AWS service names are trademarks of Amazon.com, Inc. or its affiliates. Kubernetes is a trademark of the Linux Foundation.

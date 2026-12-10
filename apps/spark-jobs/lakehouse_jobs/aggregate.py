@@ -6,7 +6,7 @@ from typing import Optional
 
 from pyspark.sql import SparkSession
 
-from lakehouse_jobs.common import build_session, emit_summary, utc_timestamp_literal
+from lakehouse_jobs.common import build_session, emit_summary, qualified_table, utc_timestamp_literal
 
 DEFAULT_SOURCE = "lakehouse.lakehouse.events"
 DEFAULT_TARGET = "lakehouse.lakehouse.events_hourly"
@@ -47,6 +47,7 @@ def aligned_window(start: datetime, end: datetime) -> tuple:
 
 def hourly_query(source: str, start: datetime, end: datetime) -> str:
     """SQL that aggregates [start, end) of the events. Both bounds must already be hour-aligned."""
+    source = qualified_table(source)
     lo, hi = utc_timestamp_literal(start), utc_timestamp_literal(end)
     return f"""
         SELECT date_trunc('hour', event_time) AS hour, source, type,
@@ -63,6 +64,7 @@ def hourly_query(source: str, start: datetime, end: datetime) -> str:
 
 
 def run(spark: SparkSession, source: str, target: str, start: datetime, end: datetime) -> dict:
+    source, target = qualified_table(source), qualified_table(target)
     start, end = aligned_window(start, end)
     started = time.monotonic()
     spark.sql(TARGET_DDL.format(target=target))

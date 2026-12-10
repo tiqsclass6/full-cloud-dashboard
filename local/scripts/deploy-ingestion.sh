@@ -7,12 +7,7 @@ APP_DIR="$(cd "${LOCAL_DIR}/../apps/ingestion-service" && pwd)"
 IMAGE="lakehouse/ingestion-service:dev"
 
 log "Building (Gradle: tests + distributions)"
-# The Gradle build needs a JDK 17+ to run itself; it provisions JDK 21 for compiling via toolchains.
-if [ -z "${JAVA_HOME:-}" ] || [ ! -x "${JAVA_HOME}/bin/java" ]; then
-  for candidate in "/c/Program Files/OpenJDK/jdk-25" "/c/Program Files/OpenJDK/jdk-27" "/usr/lib/jvm/java-21-openjdk-amd64"; do
-    [ -x "${candidate}/bin/java" ] && export JAVA_HOME="${candidate}" && break
-  done
-fi
+ensure_java
 (cd "${APP_DIR}" && ./gradlew build installDist --no-daemon -q)
 
 log "Building image ${IMAGE}"

@@ -1,3 +1,8 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Streaming Lakehouse Platform</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -68,12 +73,13 @@ section { display: grid; gap: 20px; }
 .status p { font-size: 0.95rem; }
 
 /* Figures */
-.frame { background: var(--frame); border: 1px solid var(--line); border-radius: 12px; padding: 12px; overflow-x: auto; }
-.frame img { display: block; width: 100%; height: auto; min-width: 640px; }
-.frame.tall img { min-width: 520px; max-height: 1200px; object-fit: contain; }
+.frame { background: var(--frame); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.frame img { display: block; width: 100%; height: auto; }
+.frame img[hidden] { display: none; }
 figcaption { font-size: 0.85rem; color: var(--muted); margin-top: 8px; }
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
 .two > * { min-width: 0; }
+.two figure { margin: 0; }
 @media (max-width: 860px) { .two { grid-template-columns: 1fr; } }
 
 /* Flow picker */
@@ -122,7 +128,8 @@ pre.tree { margin: 0; background: var(--surface); border: 1px solid var(--line);
 footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; }
 @media (prefers-reduced-motion: no-preference) { .tabs button { transition: background .15s, border-color .15s; } }
 </style>
-
+</head>
+<body>
 <div class="wrap">
   <header class="hero">
     <img class="banner" src="diagrams/banner.jpg" alt="Streaming lakehouse platform: Kubernetes, Kafka, Flink, Spark, Iceberg, Argo CD, Terraform and AWS" width="1600" height="533" loading="eager">
@@ -151,11 +158,11 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: 0.85re
     <h2 id="arch">One platform, two environments</h2>
     <p>The same Helm charts run on kind and EKS; only the values differ. Locally, SeaweedFS stands in for S3 and a REST catalog on Postgres for Glue.</p>
     <div class="two">
-      <figure style="margin:0">
-        <div class="frame tall"><img src="diagrams/architecture.png" alt="Platform architecture: ingestion, Kafka, Flink, Spark, Iceberg, observability, agentic ops and delivery on Kubernetes" loading="eager"></div>
+      <figure>
+        <div class="frame"><img src="diagrams/architecture.png" alt="Platform architecture: ingestion, Kafka, Flink, Spark, Iceberg, observability, agentic ops and delivery on Kubernetes" loading="eager"></div>
         <figcaption>The platform on Kubernetes. Logos: AWS Architecture Icons, the Apache Flink and Iceberg sites, Devicon.</figcaption>
       </figure>
-      <figure style="margin:0">
+      <figure>
         <div class="frame"><img src="diagrams/aws-deployment.png" alt="AWS dev environment: bootstrap stack, VPC with EKS and RDS, regional services, security services, Bedrock AgentCore" loading="eager"></div>
         <figcaption>The AWS dev environment: applied for a demo, verified end to end, destroyed. About $0.40 an hour while up.</figcaption>
       </figure>
@@ -166,17 +173,23 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: 0.85re
     <span class="eyebrow">How it works</span>
     <h2 id="flows">Seven flows, step by step</h2>
     <div class="tabs" role="tablist" aria-label="Workflows">
-      <button id="tab-ingestion" role="tab" aria-selected="true" data-file="workflow-ingestion-exactly-once.png" data-text="Client ids, acks=all, de-duplication in Flink state, and an Iceberg commit tied to the checkpoint.">Exactly once</button>
-      <button id="tab-spark" role="tab" aria-selected="false" data-file="workflow-spark-maintenance.png" data-text="Scheduled compaction, manifest rewrite, snapshot expiry and aggregates while the stream keeps writing.">Spark maintenance</button>
-      <button id="tab-gitops" role="tab" aria-selected="false" data-file="workflow-gitops-delivery.png" data-text="Git, in-cluster Gitea, Argo CD app of apps, per-layer projects, admission and drift correction.">GitOps</button>
-      <button id="tab-aws" role="tab" aria-selected="false" data-file="workflow-aws-lifecycle.png" data-text="Plan, a person confirms, apply, GitOps bootstrap, smoke and security tests, AgentCore, teardown.">AWS lifecycle</button>
-      <button id="tab-supply" role="tab" aria-selected="false" data-file="workflow-supply-chain.png" data-text="Locked dependencies, Trivy gate, SBOM, Cosign signature with a KMS key, verification at admission.">Supply chain</button>
-      <button id="tab-mtls" role="tab" aria-selected="false" data-file="workflow-kafka-mtls.png" data-text="Strimzi CAs, one KafkaUser per client, certificates distributed by Kyverno, one mutual-TLS listener.">Kafka mTLS</button>
-      <button id="tab-agent" role="tab" aria-selected="false" data-file="workflow-agentic-ops.png" data-text="Alert, investigation through MCP tools, typed diagnosis, Slack approval, single-use token, audited execution.">Agentic ops</button>
+      <button type="button" id="tab-ingestion" role="tab" aria-selected="true" data-file="workflow-ingestion-exactly-once.png" data-text="Client ids, acks=all, de-duplication in Flink state, and an Iceberg commit tied to the checkpoint.">Exactly once</button>
+      <button type="button" id="tab-spark" role="tab" aria-selected="false" data-file="workflow-spark-maintenance.png" data-text="Scheduled compaction, manifest rewrite, snapshot expiry and aggregates while the stream keeps writing.">Spark maintenance</button>
+      <button type="button" id="tab-gitops" role="tab" aria-selected="false" data-file="workflow-gitops-delivery.png" data-text="Git, in-cluster Gitea, Argo CD app of apps, per-layer projects, admission and drift correction.">GitOps</button>
+      <button type="button" id="tab-aws" role="tab" aria-selected="false" data-file="workflow-aws-lifecycle.png" data-text="Plan, a person confirms, apply, GitOps bootstrap, smoke and security tests, AgentCore, teardown.">AWS lifecycle</button>
+      <button type="button" id="tab-supply" role="tab" aria-selected="false" data-file="workflow-supply-chain.png" data-text="Locked dependencies, Trivy gate, SBOM, Cosign signature with a KMS key, verification at admission.">Supply chain</button>
+      <button type="button" id="tab-mtls" role="tab" aria-selected="false" data-file="workflow-kafka-mtls.png" data-text="Strimzi CAs, one KafkaUser per client, certificates distributed by Kyverno, one mutual-TLS listener.">Kafka mTLS</button>
+      <button type="button" id="tab-agent" role="tab" aria-selected="false" data-file="workflow-agentic-ops.png" data-text="Alert, investigation through MCP tools, typed diagnosis, Slack approval, single-use token, audited execution.">Agentic ops</button>
     </div>
     <p class="flowtext" id="flowtext">Client ids, acks=all, de-duplication in Flink state, and an Iceberg commit tied to the checkpoint.</p>
     <div class="frame" role="tabpanel" aria-labelledby="tab-ingestion" id="flowpanel">
-      <img id="flowimg" src="diagrams/workflow-ingestion-exactly-once.png" alt="Event to Iceberg, exactly once: seven numbered steps with measured results">
+      <img data-file="workflow-ingestion-exactly-once.png" src="diagrams/workflow-ingestion-exactly-once.png" width="1600" height="1340" alt="Event to Iceberg, exactly once: seven numbered steps with measured results">
+      <img data-file="workflow-spark-maintenance.png" src="diagrams/workflow-spark-maintenance.png" width="1600" height="1060" alt="Iceberg maintenance and aggregates with Spark: six numbered steps with measured results" hidden>
+      <img data-file="workflow-gitops-delivery.png" src="diagrams/workflow-gitops-delivery.png" width="1600" height="1060" alt="GitOps delivery: six numbered steps with measured results" hidden>
+      <img data-file="workflow-aws-lifecycle.png" src="diagrams/workflow-aws-lifecycle.png" width="1600" height="1340" alt="AWS environment lifecycle: eight numbered steps with measured results" hidden>
+      <img data-file="workflow-supply-chain.png" src="diagrams/workflow-supply-chain.png" width="1600" height="1060" alt="Software supply chain: six numbered steps with measured results" hidden>
+      <img data-file="workflow-kafka-mtls.png" src="diagrams/workflow-kafka-mtls.png" width="1600" height="1060" alt="Kafka mutual TLS: five numbered steps with measured results" hidden>
+      <img data-file="workflow-agentic-ops.png" src="diagrams/workflow-agentic-ops.png" width="1600" height="1340" alt="Agentic ops loop: eight numbered steps with measured results" hidden>
     </div>
   </section>
 
@@ -339,6 +352,7 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: 0.85re
     <p>Parts 1-8 on kind (2026-11-13) and Part 9 on EKS (2026-11-01). Select a screenshot to open it at full size. Usernames, host names and browser profiles are blurred.</p>
     <div class="shots">
       <figure><a href="lab/images/01-argocd-applications-pt1.png"><img src="lab/images/01-argocd-applications-pt1.png" alt="Argo CD applications list, all Synced and Healthy" loading="lazy"></a><figcaption><span class="num">01</span>Argo CD: every application Synced and Healthy</figcaption></figure>
+      <figure><a href="lab/images/01-argocd-applications-pt2.png"><img src="lab/images/01-argocd-applications-pt2.png" alt="Argo CD applications list continued, the remaining apps Synced and Healthy" loading="lazy"></a><figcaption><span class="num">01</span>Argo CD, continued: the rest of the list, Synced and Healthy</figcaption></figure>
       <figure><a href="lab/images/02-gitea-repository.png"><img src="lab/images/02-gitea-repository.png" alt="Gitea repository file list" loading="lazy"></a><figcaption><span class="num">02</span>Gitea: the repository Argo CD deploys from</figcaption></figure>
       <figure><a href="lab/images/03-local-smoke.png"><img src="lab/images/03-local-smoke.png" alt="Terminal output of make local-smoke" loading="lazy"></a><figcaption><span class="num">03</span><code>make local-smoke</code> passing</figcaption></figure>
       <figure><a href="lab/images/04-grafana-overview.png"><img src="lab/images/04-grafana-overview.png" alt="Grafana Lakehouse Overview dashboard" loading="lazy"></a><figcaption><span class="num">04</span>Grafana: Lakehouse / Overview</figcaption></figure>
@@ -351,16 +365,19 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: 0.85re
       <figure><a href="lab/images/11-spark-maintenance-summary.png"><img src="lab/images/11-spark-maintenance-summary.png" alt="Spark maintenance JSON summary" loading="lazy"></a><figcaption><span class="num">11</span>Spark: 156 files to 5, 366,350 rows before and after</figcaption></figure>
       <figure><a href="lab/images/12-argocd-sync.png"><img src="lab/images/12-argocd-sync.png" alt="Argo CD history showing a synced revision" loading="lazy"></a><figcaption><span class="num">12</span>Argo CD: the sync of a change</figcaption></figure>
       <figure><a href="lab/images/13-security-test-pt1.png"><img src="lab/images/13-security-test-pt1.png" alt="Terminal output of make security-test" loading="lazy"></a><figcaption><span class="num">13</span><code>make security-test</code>: Kafka, network, admission</figcaption></figure>
+      <figure><a href="lab/images/13-security-test-pt2.png"><img src="lab/images/13-security-test-pt2.png" alt="Terminal output continued: network policy and admission checks passed" loading="lazy"></a><figcaption><span class="num">13</span><code>make security-test</code>, continued: network and admission checks passed</figcaption></figure>
       <figure><a href="lab/images/14-alertmanager-firing.png"><img src="lab/images/14-alertmanager-firing.png" alt="Alertmanager with KafkaBrokerDown firing" loading="lazy"></a><figcaption><span class="num">14</span>Alertmanager: <code>KafkaBrokerDown</code> firing</figcaption></figure>
       <figure><a href="lab/images/15-grafana-kafka-outage.png"><img src="lab/images/15-grafana-kafka-outage.png" alt="Grafana Kafka dashboard during the broker outage" loading="lazy"></a><figcaption><span class="num">15</span>Grafana: Kafka during the broker outage</figcaption></figure>
       <figure><a href="lab/images/16-chaos-result.png"><img src="lab/images/16-chaos-result.png" alt="Terminal output of the broker isolation chaos experiment" loading="lazy"></a><figcaption><span class="num">16</span>Chaos: 63,850 sent, 63,850 in Iceberg, 0 lost</figcaption></figure>
       <figure><a href="lab/images/17-ai-ops-test-pt1.png"><img src="lab/images/17-ai-ops-test-pt1.png" alt="Terminal output of make ai-ops-test" loading="lazy"></a><figcaption><span class="num">17</span><code>make ai-ops-test</code>: 37 guardrail checks</figcaption></figure>
+      <figure><a href="lab/images/17-ai-ops-test-pt2.png"><img src="lab/images/17-ai-ops-test-pt2.png" alt="Terminal output continued: approved restart, refused second approval, and the audit log" loading="lazy"></a><figcaption><span class="num">17</span><code>make ai-ops-test</code>, continued: the approved restart and the audit log</figcaption></figure>
+      <figure><a href="lab/images/18-langfuse-trace.png"><img src="lab/images/18-langfuse-trace.png" alt="Langfuse Ops agent home listing investigation traces, with model cost at zero dollars" loading="lazy"></a><figcaption><span class="num">18</span>Langfuse: ops-agent traces, model cost $0.00</figcaption></figure>
       <figure><a href="lab/images/19-aws-eks-cluster.png"><img src="lab/images/19-aws-eks-cluster.png" alt="AWS console showing the EKS cluster's three nodes" loading="lazy"></a><figcaption><span class="num">19</span>EKS: three Spot nodes in three zones</figcaption></figure>
       <figure><a href="lab/images/20-aws-athena-count.png"><img src="lab/images/20-aws-athena-count.png" alt="Athena query editor counting 5,000 rows and 5,000 distinct event ids" loading="lazy"></a><figcaption><span class="num">20</span>Athena on AWS: 5,000 rows, 5,000 distinct</figcaption></figure>
       <figure><a href="lab/images/21-argocd-eks-pt1.png"><img src="lab/images/21-argocd-eks-pt1.png" alt="Argo CD on EKS with every application Synced and Healthy" loading="lazy"></a><figcaption><span class="num">21</span>Argo CD on EKS: 14 apps Synced, Healthy</figcaption></figure>
+      <figure><a href="lab/images/21-argocd-eks-pt2.png"><img src="lab/images/21-argocd-eks-pt2.png" alt="Argo CD on EKS continued, the remaining applications Synced and Healthy" loading="lazy"></a><figcaption><span class="num">21</span>Argo CD on EKS, continued: the rest of the list, Synced and Healthy</figcaption></figure>
       <figure><a href="lab/images/22-aws-down-clean.png"><img src="lab/images/22-aws-down-clean.png" alt="Terminal output of make aws-down with every leftover check ok" loading="lazy"></a><figcaption><span class="num">22</span><code>make aws-down</code>: no leftovers</figcaption></figure>
     </div>
-    <p>Screenshot 18 (a Langfuse trace) needs Bedrock model access and was skipped. Screenshots 01, 13, 17 and 21 have a second part in the repository.</p>
   </section>
 
   <section aria-labelledby="teardown">
@@ -454,26 +471,43 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: 0.85re
 
 <script>
 (function () {
-  var tabs = document.querySelectorAll('.tabs button');
-  var img = document.getElementById('flowimg');
-  var text = document.getElementById('flowtext');
-  var panel = document.getElementById('flowpanel');
+  const tabs = document.querySelectorAll(".tabs button");
+  const images = document.querySelectorAll("#flowpanel img");
+  const text = document.getElementById("flowtext");
+  const panel = document.getElementById("flowpanel");
   function select(btn) {
-    tabs.forEach(function (b) { b.setAttribute('aria-selected', b === btn ? 'true' : 'false'); b.tabIndex = b === btn ? 0 : -1; });
-    img.src = 'diagrams/' + btn.dataset.file;
-    img.alt = btn.textContent + ': numbered steps with measured results';
-    text.textContent = btn.dataset.text;
-    panel.setAttribute('aria-labelledby', btn.id);
+    const file = btn.dataset.file;
+    tabs.forEach(function (b) {
+      b.setAttribute("aria-selected", b === btn ? "true" : "false");
+      b.tabIndex = b === btn ? 0 : -1;
+    });
+    panel.setAttribute("aria-labelledby", btn.id);
+    images.forEach(function (image) {
+      image.hidden = image.dataset.file !== file;
+    });
+    const shown = panel.querySelector("img:not([hidden])");
+    text.textContent = shown && !shown.dataset.failed ? btn.dataset.text : "Could not load " + file + ".";
   }
+  images.forEach(function (image) {
+    image.addEventListener("error", function () {
+      image.dataset.failed = "1";
+      image.alt = "Could not load " + image.dataset.file;
+      if (!image.hidden) text.textContent = "Could not load " + image.dataset.file + ".";
+    });
+  });
   tabs.forEach(function (btn, i) {
     btn.tabIndex = i === 0 ? 0 : -1;
-    btn.addEventListener('click', function () { select(btn); });
-    btn.addEventListener('keydown', function (e) {
-      var k = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    btn.addEventListener("click", function () { select(btn); });
+    btn.addEventListener("keydown", function (e) {
+      const k = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
       if (!k) return;
-      var next = tabs[(i + k + tabs.length) % tabs.length];
-      select(next); next.focus(); e.preventDefault();
+      const next = tabs[(i + k + tabs.length) % tabs.length];
+      select(next);
+      next.focus();
+      e.preventDefault();
     });
   });
 })();
 </script>
+</body>
+</html>

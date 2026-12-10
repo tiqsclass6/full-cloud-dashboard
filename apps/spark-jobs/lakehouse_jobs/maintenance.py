@@ -13,6 +13,7 @@ from lakehouse_jobs.common import (
     catalog_of,
     emit_summary,
     procedure_table,
+    qualified_table,
     utc_timestamp_literal,
 )
 
@@ -39,6 +40,7 @@ class Options:
 
 def table_stats(spark: SparkSession, table: str, small_file_mb: float) -> dict:
     """File and snapshot statistics from Iceberg's metadata tables."""
+    table = qualified_table(table)
     files = spark.sql(
         f"""SELECT count(*) AS file_count,
                    coalesce(sum(file_size_in_bytes), 0) AS total_bytes,
@@ -61,6 +63,7 @@ def table_stats(spark: SparkSession, table: str, small_file_mb: float) -> dict:
 
 def scan_benchmark(spark: SparkSession, table: str, runs: int) -> dict:
     """Median wall time of a representative aggregate scan after one warm-up (a rough indicator)."""
+    table = qualified_table(table)
     query = f"SELECT source, type, count(*) AS n, avg(value) AS avg_value FROM {table} GROUP BY source, type"
     spark.sql(query).collect()  # untimed warm-up: the first run pays JIT, executor start-up and cold caches
     timings = []
@@ -73,6 +76,7 @@ def scan_benchmark(spark: SparkSession, table: str, runs: int) -> dict:
 
 
 def compact(spark: SparkSession, table: str, opts: Options) -> dict:
+    table = qualified_table(table)
     row = spark.sql(
         f"""CALL {catalog_of(table)}.system.rewrite_data_files(
               table => '{procedure_table(table)}',
@@ -86,11 +90,13 @@ def compact(spark: SparkSession, table: str, opts: Options) -> dict:
 
 
 def rewrite_manifests(spark: SparkSession, table: str, opts: Options) -> dict:
+    table = qualified_table(table)
     return spark.sql(
         f"CALL {catalog_of(table)}.system.rewrite_manifests('{procedure_table(table)}')").first().asDict()
 
 
 def expire(spark: SparkSession, table: str, opts: Options) -> dict:
+    table = qualified_table(table)
     older_than = opts.now() - timedelta(hours=opts.expire_older_than_hours)
     return spark.sql(
         f"""CALL {catalog_of(table)}.system.expire_snapshots(
@@ -100,6 +106,7 @@ def expire(spark: SparkSession, table: str, opts: Options) -> dict:
 
 
 def remove_orphans(spark: SparkSession, table: str, opts: Options) -> dict:
+    table = qualified_table(table)
     older_than = opts.now() - timedelta(hours=opts.orphan_older_than_hours)
     # prefix_listing uses the catalog's S3FileIO; the default needs a Hadoop S3 connector this image lacks.
     rows = spark.sql(
@@ -112,6 +119,7 @@ def remove_orphans(spark: SparkSession, table: str, opts: Options) -> dict:
 
 def dedupe(spark: SparkSession, table: str, opts: Options) -> dict:
     """REPAIR: keep the earliest row per event_id with a static whole-table overwrite; suspend Flink first."""
+    table = qualified_table(table)
     counts = spark.sql(f"SELECT count(*) AS n, count(DISTINCT event_id) AS d FROM {table}").first()
     result = {"rows_before": counts["n"], "distinct_event_ids": counts["d"], "duplicate_rows": counts["n"] - counts["d"]}
     if counts["n"] == counts["d"]:

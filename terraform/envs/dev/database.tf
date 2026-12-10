@@ -56,6 +56,7 @@ resource "aws_db_instance" "postgres" {
 
   db_name  = "apicurio"
   username = "lakehouse"
+
   # RDS generates the password and keeps it in Secrets Manager; it never enters Terraform state.
   manage_master_user_password = true
 
@@ -68,6 +69,7 @@ resource "aws_db_instance" "postgres" {
   backup_retention_period    = 1
   auto_minor_version_upgrade = true
   apply_immediately          = true
+
   # Ephemeral environment: no final snapshot, no deletion protection.
   skip_final_snapshot = true
   deletion_protection = false

@@ -30,6 +30,9 @@ def test_table_name_helpers():
     assert common.procedure_table("lakehouse.lakehouse.events") == "lakehouse.lakehouse.events"
     with pytest.raises(ValueError):
         common.catalog_of("events")
+    for bad in ("lakehouse.db.events;drop", "lakehouse.db.ev'ents", "a.b.c.d", "lakehouse.db.events files", "1.b.c"):
+        with pytest.raises(ValueError):
+            common.qualified_table(bad)
 
 
 def test_timestamp_literals_are_utc_regardless_of_input_zone():

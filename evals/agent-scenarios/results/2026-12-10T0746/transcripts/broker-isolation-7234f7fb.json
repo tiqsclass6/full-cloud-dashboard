@@ -1,0 +1,194 @@
+{
+ "id": "7234f7fb-cf77-4bb9-85d1-a61c3ea57151",
+ "trigger": {
+  "status": "firing",
+  "commonLabels": {
+   "alertname": "KafkaBrokerDown",
+   "severity": "critical"
+  },
+  "alerts": [
+   {
+    "status": "firing",
+    "labels": {
+     "alertname": "KafkaBrokerDown",
+     "prometheus": "monitoring/kps-prometheus",
+     "severity": "critical"
+    },
+    "annotations": {
+     "description": "Only 2 of 3 brokers are reachable; the cluster tolerates one loss.",
+     "runbook_url": "docs/runbooks/kafka.md#kafkabrokerdown",
+     "summary": "A Kafka broker is down"
+    },
+    "startsAt": "2026-11-25T07:09:48.794Z"
+   }
+  ]
+ },
+ "model": "us.anthropic.claude-sonnet-4-6",
+ "started_at": 1796888783.4951513,
+ "finished_at": 1796888831.4775462,
+ "outcome": "diagnosed",
+ "diagnosis": {
+  "summary": " Broker-2 (`lakehouse-dual-role-2`) is network-isolated: its pod is Running/Ready but Prometheus cannot scrape it, broker-2 cannot resolve DNS for the other brokers, and it is stuck in endless KRaft election attempts. All kafka-namespace pods simultaneously crashed ~12 minutes ago (exit 255) and Chaos Mesh was deployed ~70 minutes ago \u2014 a likely chaos network-fault experiment is the culprit. Do not restart the broker; escalate to investigate and stop the chaos experiment.",
+  "root_cause_category": "kafka_broker_unavailable",
+  "root_cause": "Broker-2 (`lakehouse-dual-role-2`, zone-a / lakehouse-worker) is network-isolated, not crashed. Prometheus cannot scrape its metrics endpoint (brokers_scraped_up=false), it logs repeated `UnknownHostException` for `lakehouse-dual-role-0.lakehouse-kafka-brokers.kafka.svc`, and it fails KRaft controller heartbeats and elections (epoch 1963, no votes received from peers). All three brokers plus the Strimzi operator, entity-operator, kafka-exporter and Flink pods terminated simultaneously ~12.1 minutes ago with exit_code=255 / reason=Unknown \u2014 a pattern consistent with a network-level disruption rather than individual pod crashes. `chaos-mesh-local` (revision 2.8.5) was deployed ~70 minutes ago; a scheduled or delayed network-fault chaos experiment targeting the kafka namespace is the most likely cause. The cluster has 60 under-replicated partitions (broker-2 is out of ISR) but 0 under-min-ISR partitions, so writes still proceed via brokers 0 and 1 (min.insync.replicas=2 satisfied). The Flink job restarted successfully ~10 minutes ago and is running with consumer lag of 800 messages.",
+  "confidence": "high",
+  "impact": "Broker-2 is isolated from inter-broker communication and Prometheus scraping. 60 partitions are under-replicated but all partitions remain above min ISR (0 under-min-ISR), so producers are still able to write. Flink is consuming and catching up (lag 800). There is no write loss or offline partition, but there is zero fault-tolerance margin: losing one more broker would stall all writes.",
+  "evidence": [
+   {
+    "tool": "get_kafka_status",
+    "finding": "brokers_scraped_up: lakehouse-dual-role-2=false; under_replicated_partitions=60; under_min_isr_partitions=0; offline_partitions=0; consumer_lag flink-events-to-iceberg=800. All 3 brokers Running/Ready but all terminated ~12.1 minutes ago with exit_code=255/Unknown."
+   },
+   {
+    "tool": "get_pod_logs",
+    "finding": "Broker-2 logs show repeated `UnknownHostException: lakehouse-dual-role-0.lakehouse-kafka-brokers.kafka.svc` on both raft-outbound and ReplicaFetcherThread. KRaft elections timing out at epoch 1963 with UNRECORDED votes from peers 0 and 1. Controller heartbeat RPCs timing out before they can be sent."
+   },
+   {
+    "tool": "get_events",
+    "finding": "~10-11 minutes ago: simultaneous Warning/Unhealthy events across ALL kafka namespace pods (all 3 brokers, strimzi-cluster-operator, entity-operator, kafka-exporter) with connection-refused and context-deadline-exceeded errors. All at the same timestamp window, consistent with a single network disruption event."
+   },
+   {
+    "tool": "get_recent_changes",
+    "finding": "chaos-mesh-local revision 2.8.5,7d448a789610 deployed 70.6 minutes ago; platform-local revision 7d448a789610 deployed 69.7 minutes ago. No other changes in the last 2 hours."
+   },
+   {
+    "tool": "get_nodes",
+    "finding": "All 4 nodes are Ready, no pressure conditions or cordons. lakehouse-worker (zone-a), lakehouse-worker2 (zone-b), lakehouse-worker3 (zone-c) all healthy \u2014 the problem is not a node failure."
+   },
+   {
+    "tool": "get_flink_job_status",
+    "finding": "Flink job RUNNING, started 10.4 minutes ago (restarted after the disruption), 29.4 completed checkpoints in last 5m, 3 failed checkpoints in last 10m (during recovery), consumer lag=800, no backpressure. Recovering normally."
+   },
+   {
+    "tool": "search_runbooks",
+    "finding": "Runbook docs/runbooks/kafka.md#kafkabrokerdown: 'A broker that is Running and Ready but still not reachable \u2026 is cut off from the network, not crashed: check NetworkPolicies, the node's network and recent changes (including chaos experiments). Do not restart a broker that is cut off from the network. Escalate to whoever owns the network.'"
+   }
+  ],
+  "proposed_action": {
+   "action": "escalate",
+   "parameters": {
+    "namespace": "",
+    "pod": "",
+    "table": ""
+   },
+   "rationale": "The runbook explicitly prohibits restarting a network-isolated broker (removes evidence, does not fix the network fault). The fix requires a human to identify and stop the active Chaos Mesh network-fault experiment (or revert a NetworkPolicy change) that is isolating broker-2. This needs access and judgement beyond automated remediation."
+  },
+  "runbook": "docs/runbooks/kafka.md#kafkabrokerdown",
+  "follow_ups": [
+   "Check Chaos Mesh for active NetworkChaos or PodChaos experiments targeting the kafka namespace and stop any that are running (chaos-mesh-local was deployed ~70 min ago and aligns with timing of the disruption).",
+   "After the network fault is cleared, verify broker-2 rejoins the ISR (under_replicated_partitions drops back to 0) before declaring the incident resolved.",
+   "Investigate why exit_code=255/Unknown was recorded on ALL brokers and Flink pods at exactly the same time \u2014 this suggests the chaos experiment may have targeted all pods or an upstream network path, not just broker-2.",
+   "Confirm Flink consumer lag (currently 800) drains to zero once broker-2 is back in ISR and Kafka throughput is fully restored.",
+   "Consider adding a chaos experiment approval gate or scheduled-window guardrail to Chaos Mesh to prevent unannounced production-impacting experiments.",
+   "Suspicious: log line from broker-2 at epoch 1963 is very high \u2014 investigate whether repeated network faults have been cycling KRaft elections for an extended period."
+  ]
+ },
+ "tool_calls": [
+  {
+   "seq": 1,
+   "tool": "get_kafka_status",
+   "arguments": {},
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"strimzi\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":null,\"message\":\"\"}],\"kafka_version\":\"4.3.1\"},\"brokers\":[{\"name\":\"lakehouse-dual-role-0\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":22,\"node\":\"lakehouse-worker2\",\"age_minutes\":33245.3,\"last_termination\":{\"container\":\"kafka\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":12.1}},{\"name\":\"lakehouse-dual-role-1\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":9,\"node\":\"lakehouse-worker3\",\"age_minutes\":8619.3,\"last_termination\":{\"container\":\"kafka\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":12.1}},{\"name\":\"lakehouse-dual-role-2\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":27,\"node\":\"lakehouse-worker\",\"age_minutes\":36319.9,\"last_termination\":{\"container\":\"kafka\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":12.1}}],\"metrics\":{\"brokers_scraped_up\":{\"lakehouse-dual-role-0\":true,\"lakehouse-dual-role-1\":true,\"lakehouse-dual-role-2\":false},\"under_replicated_partitions\":60.0,\"under_min_isr_partitions\":0.0,\"offline_partitions\":0.0,\"active_controllers\":1.0},\"consumer_lag\":{\"flink-events-to-iceberg\":800.0}}",
+   "replay_miss": false
+  },
+  {
+   "seq": 2,
+   "tool": "get_nodes",
+   "arguments": {},
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"nodes\":[{\"name\":\"lakehouse-control-plane\",\"ready\":true,\"zone\":null,\"problems\":[],\"unschedulable\":false,\"taints\":[\"node-role.kubernetes.io/control-plane:NoSchedule\"]},{\"name\":\"lakehouse-worker\",\"ready\":true,\"zone\":\"zone-a\",\"problems\":[],\"unschedulable\":false,\"taints\":[]},{\"name\":\"lakehouse-worker2\",\"ready\":true,\"zone\":\"zone-b\",\"problems\":[],\"unschedulable\":false,\"taints\":[]},{\"name\":\"lakehouse-worker3\",\"ready\":true,\"zone\":\"zone-c\",\"problems\":[],\"unschedulable\":false,\"taints\":[]}]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 3,
+   "tool": "search_runbooks",
+   "arguments": {
+    "query": "KafkaBrokerDown"
+   },
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"results\":[{\"runbook\":\"docs/runbooks/kafka.md#kafkabrokerdown\",\"title\":\"Runbook: Kafka\",\"heading\":\"KafkaBrokerDown\",\"text\":\"**Meaning:** fewer than 3 brokers are reachable for 2 minutes.\\n**Impact:** none yet for clients (RF=3, min ISR 2), but there is no margin left: one more loss stops writes.\\n**Diagnose:** `kc -n kafka get pods -o wide` (which broker, which node); `kc -n kafka describe pod <broker>`; broker logs in Loki: `{namespace=\\\"kafka\\\", pod=\\\"<broker>\\\"}`. On a node failure, the pod cannot move to another zone (its volume is zonal); on EKS the per-zone node group replaces the node. A broker that is Running and Ready but still not reachable (its metrics endpoint not scraped, its replicas out of the ISR, the other brokers logging connection timeouts to it) is cut off from the network, not crashed: check NetworkPolicies, the node's network and recent changes (including chaos experiments).\\n**Fix:** Strimzi restarts a crashed broker. If the pod is Pending, check the node and its volume. Do not delete the PVC: the broker would rejoin empty and have to re-replicate everything. Do not restart a broker that is cut off from the network: the restart does not reach the network fault, and it removes the evidence (its connection errors and ISR history). Escalate to whoever owns the network; Kafka keeps serving with two brokers.\"}]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 4,
+   "tool": "get_pod_logs",
+   "arguments": {
+    "namespace": "kafka",
+    "pod": "lakehouse-dual-role-2",
+    "tail": 80
+   },
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"pod\":\"lakehouse-dual-role-2\",\"previous\":false,\"line_count\":80,\"lines\":[\"\\tat kafka.server.AbstractFetcherThread.$anonfun$maybeFetch$3(AbstractFetcherThread.scala:133)\",\"\\tat java.base/java.util.Optional.ifPresent(Optional.java:178)\",\"\\tat kafka.server.AbstractFetcherThread.maybeFetch(AbstractFetcherThread.scala:132)\",\"\\tat kafka.server.AbstractFetcherThread.doWork(AbstractFetcherThread.scala:113)\",\"\\tat kafka.server.ReplicaFetcherThread.doWork(ReplicaFetcherThread.scala:107)\",\"\\tat org.apache.kafka.server.util.ShutdownableThread.run(ShutdownableThread.java:136)\",\"2026-11-25 07:10:43 INFO  [broker-2-to-controller-heartbeat-channel-manager] BrokerLifecycleManager:602 - [BrokerLifecycleManager id=2] Unable to send a heartbeat because the RPC got timed out before it could be sent.\",\"2026-11-25 07:10:44 INFO  [group-coordinator-event-processor-3] CoordinatorTimerImpl:122 - [GroupCoordinator id=2 topic=__consumer_offsets partition=2] The write event Timeout(key=expire-group-metadata) for the timer expire-group-metadata failed due to CoordinatorWriteEvent(name=Timeout(key=expire-group-metadata)) timed out after 5000ms. Rescheduling it. \",\"2026-11-25 07:10:44 INFO  [kafka-2-raft-io-thread] KafkaRaftClient:3264 - [RaftManager id=2] Election timed out before receiving sufficient vote responses to become candidate. Current epoch election state: EpochElection[voterStates={0=VoterState(replicaKey=ReplicaKey(id=0, directoryId=<undefined>), state=UNRECORDED), 1=VoterState(replicaKey=ReplicaKey(id=1, directoryId=<undefined>), state=UNRECORDED), 2=VoterState(replicaKey=ReplicaKey(id=2, directoryId=<undefined>), state=GRANTED)}]\",\"2026-11-25 07:10:44 INFO  [kafka-2-raft-io-thread] QuorumState:730 - [RaftManager id=2] Attempting durable transition to UnattachedState(epoch=1963, leaderId=OptionalInt.empty, votedKey=Optional.empty, voters=[0, 1, 2], electionTimeoutMs=0, highWatermark=Optional.empty) from ProspectiveState(epoch=1963, leaderId=OptionalInt.empty, votedKey=Optional.empty, epochElection=EpochElection[voterStates={0=VoterState(replicaKey=ReplicaKey(id=0, directoryId=<undefined>), state=UNRECORDED), 1=VoterState(re... [209 chars cut]\",\"2026-11-25 07:10:44 INFO  [kafka-2-raft-io-thread] QuorumState:742 - [RaftManager id=2] Completed transition to UnattachedState(epoch=1963, leaderId=OptionalInt.empty, votedKey=Optional.empty, voters=[0, 1, 2], electionTimeoutMs=0, highWatermark=Optional.empty) from ProspectiveState(epoch=1963, leaderId=OptionalInt.empty, votedKey=Optional.empty, epochElection=EpochElection[voterStates={0=VoterState(replicaKey=ReplicaKey(id=0, directoryId=<undefined>), state=UNRECORDED), 1=VoterState(replicaKey=... [200 chars cut]\",\"2026-11-25 07:10:44 INFO  [kafka-2-raft-io-thread] QuorumState:742 - [RaftManager id=2] Completed transition to ProspectiveState(epoch=1963, leaderId=OptionalInt.empty, votedKey=Optional.empty, epochElection=EpochElection[voterStates={0=VoterState(replicaKey=ReplicaKey(id=0, directoryId=<undefined>), state=UNRECORDED), 1=VoterState(replicaKey=ReplicaKey(id=1, directoryId=<undefined>), state=UNRECORDED), 2=VoterState(replicaKey=ReplicaKey(id=2, directoryId=<undefined>), state=GRANTED)}], election... [200 chars cut]\",\"2026-11-25 07:10:45 WARN  [kafka-2-raft-outbound-request-thread] NetworkClient:1147 - [RaftManager id=2] Error connecting to node lakehouse-dual-role-0.lakehouse-kafka-brokers.kafka.svc:9090 (id: 0 rack: null isFenced: false)\",\"java.net.UnknownHostException: lakehouse-dual-role-0.lakehouse-kafka-brokers.kafka.svc\",\"\\tat java.base/java.net.InetAddress$CachedLookup.get(InetAddress.java:988)\",\"\\tat java.base/java.net.InetAddress$NameServiceAddresses.get(InetAddress.java:1191)\",\"\\tat java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1818)\",\"\\tat java.base/java.net.InetAddress.getAllByName(InetAddress.java:1688)\",\"\\tat org.apache.kafka.clients.DefaultHostResolver.resolve(DefaultHostResolver.java:27)\",\"\\tat org.apache.kafka.clients.ClientUtils.resolve(ClientUtils.java:125)\",\"\\tat org.apache.kafka.clients.ClusterConnectionStates$NodeConnectionState.resolveAddresses(ClusterConnectionStates.java:536)\",\"\\tat org.apache.kafka.clients.ClusterConnectionStates$NodeConnectionState.currentAddress(ClusterConnectionStates.java:511)\",\"\\tat org.apache.kafka.clients.ClusterConnectionStates.currentAddress(ClusterConnectionStates.java:173)\",\"\\tat org.apache.kafka.clients.NetworkClient.initiateConnect(NetworkClient.java:1140)\",\"\\tat org.apache.kafka.clients.NetworkClient.ready(NetworkClient.java:368)\",\"\\tat org.apache.kafka.server.util.InterBrokerSendThread.sendRequests(InterBrokerSendThread.java:146)\",\"\\tat org.apache.kafka.server.util.InterBrokerSendThread.pollOnce(InterBrokerSendThread.java:109)\",\"\\tat org.apache.kafka.server.util.InterBrokerSendThread.doWork(InterBrokerSendThread.java:137)\",\"\\tat org.apache.kafka.server.util.ShutdownableThread.run(ShutdownableThread.java:136)\",\"2026-11-25 07:10:45 WARN  [ReplicaFetcherThread-0-0] NetworkClient:1147 - [ReplicaFetcher replicaId=2, leaderId=0, fetcherId=0] Error connecting to node lakehouse-dual-role-0.lakehouse-kafka-brokers.kafka.svc:9091 (id: 0 rack: null isFenced: false)\",\"java.net.UnknownHostException: lakehouse-dual-role-0.lakehouse-kafka-brokers.kafka.svc: Name or service not known\",\"\\tat java.base/java.net.Inet6AddressImpl.lookupAllHostAddr(Native Method)\",\"\\tat java.base/java.net.Inet6AddressImpl.lookupAllHostAddr(Inet6AddressImpl.java:52)\",\"\\tat java.base/java.net.InetAddress$PlatformResolver.lookupByName(InetAddress.java:1211)\",\"\\tat java.base/java.net.InetAddress.getAddressesFromNameService(InetAddress.java:1828)\",\"\\tat java.base/java.net.InetAddress$NameServiceAddresses.get(InetAddress.java:1139)\",\"\\tat java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1818)\",\"\\tat java.base/java.net.InetAddress.getAllByName(InetAddress.java:1688)\",\"\\tat org.apache.kafka.clients.DefaultHostResolver.resolve(DefaultHostResolver.java:27)\",\"\\tat org.apache.kafka.clients.ClientUtils.resolve(ClientUtils.java:125)\",\"\\tat org.apache.kafka.clients.ClusterConnectionStates$NodeConnectionState.resolveAddresses(ClusterConnectionStates.java:536)\",\"\\tat org.apache.kafka.clients.ClusterConnectionStates$NodeConnectionState.currentAddress(ClusterConnectionStates.java:511)\",\"\\tat org.apache.kafka.clients.ClusterConnectionStates.currentAddress(ClusterConnectionStates.java:173)\",\"\\tat org.apache.kafka.clients.NetworkClient.initiateConnect(NetworkClient.java:1140)\",\"\\tat org.apache.kafka.clients.NetworkClient.ready(NetworkClient.java:368)\",\"\\tat org.apache.kafka.clients.NetworkClientUtils.awaitReady(NetworkClientUtils.java:65)\",\"\\tat kafka.server.BrokerBlockingSender.sendRequest(BrokerBlockingSender.scala:107)\",\"\\tat kafka.server.RemoteLeaderEndPoint.fetch(RemoteLeaderEndPoint.scala:77)\",\"\\tat kafka.server.AbstractFetcherThread.processFetchRequest(AbstractFetcherThread.scala:325)\",\"\\tat kafka.server.AbstractFetcherThread.$anonfun$maybeFetch$3(AbstractFetcherThread.scala:133)\",\"\\tat java.base/java.util.Optional.ifPresent(Optional.java:178)\",\"\\tat kafka.server.AbstractFetcherThread.maybeFetch(AbstractFetcherThread.scala:132)\",\"\\tat kafka.server.AbstractFetcherThread.doWork(AbstractFetcherThread.scala:113)\",\"\\tat kafka.server.ReplicaFetcherThread.doWork(ReplicaFetcherThread.scala:107)\",\"\\tat org.apache.kafka.server.util.ShutdownableThread.run(ShutdownableThread.java:136)\",\"2026-11-25 07:10:45 INFO  [ReplicaFetcherThread-0-0] NetworkClient:446 - [ReplicaFetcher replicaId=2, leaderId=0, fetcherId=0] Client requested connection close from node 0\",\"2026-11-25 07:10:45 INFO  [ReplicaFetcherThread-0-0] FetchSessionHandler:618 - [ReplicaFetcher replicaId=2, leaderId=0, fetcherId=0] Error sending fetch request (sessionId=192068633, epoch=INITIAL) to node 0:\",\"java.io.IOException: Connection to lakehouse-dual-role-0.lakehouse-kafka-brokers.kafka.svc:9091 (id: 0 rack: null isFenced: false) failed.\",\"\\tat org.apache.kafka.clients.NetworkClientUtils.awaitReady(NetworkClientUtils.java:71)\",\"\\tat kafka.server.BrokerBlockingSender.sendRequest(BrokerBlockingSender.scala:107)\",\"\\tat kafka.server.RemoteLeaderEndPoint.fetch(RemoteLeaderEndPoint.scala:77)\",\"\\tat kafka.server.AbstractFetcherThread.processFetchRequest(AbstractFetcherThread.scala:325)\",\"\\tat kafka.server.AbstractFetcherThread.$anonfun$maybeFetch$3(AbstractFetcherThread.scala:133)\",\"\\tat java.base/java.util.Optional.ifPresent(Optional.java:178)\",\"\\tat kafka.server.AbstractFetcherThread.maybeFetch(AbstractFetcherThread.scala:132)\",\"\\tat kafka.server.AbstractFetcherThread.doWork(AbstractFetcherThread.scala:113)\",\"\\tat kafka.server.ReplicaFetcherThread.doWork(ReplicaFetcherThread.scala:107)\",\"\\tat org.apache.kafka.server.util.ShutdownableThread.run(ShutdownableThread.java:136)\",\"2026-11-25 07:10:45 WARN  [ReplicaFetcherThread-0-0] ReplicaFetcherThread:76 - [ReplicaFetcher replicaId=2, leaderId=0, fetcherId=0] Error in response for fetch request (type=FetchRequest, replicaId=2, maxWait=500, minBytes=1, maxBytes=10485760, fetchData={__consumer_offsets-15=PartitionData(topicId=y2y008yZQtyV0c2YBnf3IA, fetchOffset=0, logStartOffset=0, maxBytes=1048576, currentLeaderEpoch=Optional[112], lastFetchedEpoch=Optional[111]), __consumer_offsets-47=PartitionData(topicId=y2y008yZQtyV0... [3556 chars cut]\",\"java.io.IOException: Connection to lakehouse-dual-role-0.lakehouse-kafka-brokers.kafka.svc:9091 (id: 0 rack: null isFenced: false) failed.\",\"\\tat org.apache.kafka.clients.NetworkClientUtils.awaitReady(NetworkClientUtils.java:71)\",\"\\tat kafka.server.BrokerBlockingSender.sendRequest(BrokerBlockingSender.scala:107)\",\"\\tat kafka.server.RemoteLeaderEndPoint.fetch(RemoteLeaderEndPoint.scala:77)\",\"\\tat kafka.server.AbstractFetcherThread.processFetchRequest(AbstractFetcherThread.scala:325)\",\"\\tat kafka.server.AbstractFetcherThread.$anonfun$maybeFetch$3(AbstractFetcherThread.scala:133)\",\"\\tat java.base/java.util.Optional.ifPresent(Optional.java:178)\",\"\\tat kafka.server.AbstractFetcherThread.maybeFetch(AbstractFetcherThread.scala:132)\",\"\\tat kafka.server.AbstractFetcherThread.doWork(AbstractFetcherThread.scala:113)\",\"\\tat kafka.server.ReplicaFetcherThread.doWork(ReplicaFetcherThread.scala:107)\",\"\\tat org.apache.kafka.server.util.ShutdownableThread.run(ShutdownableThread.java:136)\"]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 5,
+   "tool": "get_events",
+   "arguments": {
+    "namespace": "kafka",
+    "minutes": 30
+   },
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"namespace\":\"kafka\",\"event_count\":20,\"events\":[{\"minutes_ago\":10.3,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/lakehouse-dual-role-0\",\"count\":2,\"message\":\"Readiness probe failed:   % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current\\n                                 Dload  Upload   Total   Spent    Left  Speed\\n\\r  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0\\r  0    34    0     0    0     0      0... [90 chars cut]\"},{\"minutes_ago\":10.3,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/lakehouse-kafka-exporter-58c78bc654-8nxqd\",\"count\":3,\"message\":\"Liveness probe failed: Get \\\"http://10.244.3.11:9404/healthz\\\": dial tcp 10.244.3.11:9404: connect: connection refused\"},{\"minutes_ago\":10.3,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/lakehouse-kafka-exporter-58c78bc654-8nxqd\",\"count\":5,\"message\":\"Readiness probe failed: Get \\\"http://10.244.3.11:9404/healthz\\\": dial tcp 10.244.3.11:9404: connect: connection refused\"},{\"minutes_ago\":10.4,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/lakehouse-entity-operator-6458c99b6-4q7rg\",\"count\":5,\"message\":\"Liveness probe failed: HTTP probe failed with statuscode: 500\"},{\"minutes_ago\":10.4,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/lakehouse-entity-operator-6458c99b6-4q7rg\",\"count\":9,\"message\":\"Readiness probe failed: HTTP probe failed with statuscode: 500\"},{\"minutes_ago\":10.5,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/lakehouse-dual-role-0\",\"count\":1,\"message\":\"Readiness probe failed:   % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current\\n                                 Dload  Upload   Total   Spent    Left  Speed\\n\\r  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0\\r  0     0    0     0    0     0      0... [169 chars cut]\"},{\"minutes_ago\":10.5,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/lakehouse-dual-role-1\",\"count\":3,\"message\":\"Readiness probe failed:   % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current\\n                                 Dload  Upload   Total   Spent    Left  Speed\\n\\r  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0\\r  0    34    0     0    0     0      0... [90 chars cut]\"},{\"minutes_ago\":10.6,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/lakehouse-dual-role-2\",\"count\":1,\"message\":\"Readiness probe failed:   % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current\\n                                 Dload  Upload   Total   Spent    Left  Speed\\n\\r  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0\\r  0    34    0     0    0     0      0... [90 chars cut]\"},{\"minutes_ago\":10.6,\"type\":\"Warning\",\"reason\":\"BackOff\",\"object\":\"Pod/lakehouse-entity-operator-6458c99b6-4q7rg\",\"count\":3,\"message\":\"Back-off restarting failed container topic-operator in pod lakehouse-entity-operator-6458c99b6-4q7rg_kafka(aa6edf35-19f8-437e-bf83-9bc1a661e1b5)\"},{\"minutes_ago\":10.7,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/lakehouse-dual-role-0\",\"count\":3,\"message\":\"Readiness probe failed:   % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current\\n                                 Dload  Upload   Total   Spent    Left  Speed\\n\\r  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0\\r  0     0    0     0    0     0      0... [112 chars cut]\"},{\"minutes_ago\":10.8,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/lakehouse-dual-role-2\",\"count\":1,\"message\":\"Readiness probe failed:   % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current\\n                                 Dload  Upload   Total   Spent    Left  Speed\\n\\r  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0\\r  0     0    0     0    0     0      0... [169 chars cut]\"},{\"minutes_ago\":10.8,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/lakehouse-entity-operator-6458c99b6-4q7rg\",\"count\":5,\"message\":\"Startup probe failed: Get \\\"http://10.244.1.11:8080/healthy\\\": dial tcp 10.244.1.11:8080: connect: connection refused\"},{\"minutes_ago\":10.9,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/lakehouse-dual-role-2\",\"count\":2,\"message\":\"Readiness probe failed:   % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current\\n                                 Dload  Upload   Total   Spent    Left  Speed\\n\\r  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0\\r  0     0    0     0    0     0      0... [112 chars cut]\"},{\"minutes_ago\":10.9,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/lakehouse-entity-operator-6458c99b6-4q7rg\",\"count\":2,\"message\":\"Readiness probe failed: Get \\\"http://10.244.1.11:8081/ready\\\": dial tcp 10.244.1.11:8081: connect: connection refused\"},{\"minutes_ago\":10.9,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/strimzi-cluster-operator-5b9c9c57fd-zvfkg\",\"count\":1,\"message\":\"Readiness probe failed: Get \\\"http://10.244.3.8:8080/ready\\\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)\"},{\"minutes_ago\":11.1,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/lakehouse-dual-role-1\",\"count\":2,\"message\":\"Readiness probe failed:   % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current\\n                                 Dload  Upload   Total   Spent    Left  Speed\\n\\r  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0\\r  0     0    0     0    0     0      0... [112 chars cut]\"},{\"minutes_ago\":11.3,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/strimzi-cluster-operator-5b9c9c57fd-zvfkg\",\"count\":1,\"message\":\"Liveness probe failed: Get \\\"http://10.244.3.8:8080/healthy\\\": dial tcp 10.244.3.8:8080: connect: connection refused\"},{\"minutes_ago\":11.4,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/strimzi-cluster-operator-5b9c9c57fd-zvfkg\",\"count\":2,\"message\":\"Readiness probe failed: Get \\\"http://10.244.3.8:8080/ready\\\": dial tcp 10.244.3.8:8080: connect: connection refused\"},{\"minutes_ago\":11.5,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/lakehouse-entity-operator-6458c99b6-4q7rg\",\"count\":1,\"message\":\"Liveness probe failed: Get \\\"http://10.244.1.11:8081/healthy\\\": dial tcp 10.244.1.11:8081: connect: connection refused\"},{\"minutes_ago\":11.9,\"type\":\"Warning\",\"reason\":\"FailedMount\",\"object\":\"Pod/lakehouse-dual-role-1\",\"count\":1,\"message\":\"MountVolume.SetUp failed for volume \\\"kafka-metrics-and-logging\\\" : failed to sync configmap cache: timed out waiting for the condition\"}]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 6,
+   "tool": "get_recent_changes",
+   "arguments": {
+    "hours": 2
+   },
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"hours\":2,\"changes\":[{\"application\":\"platform-local\",\"revision\":\"7d448a789610\",\"deployed_minutes_ago\":69.7},{\"application\":\"chaos-mesh-local\",\"revision\":\"2.8.5,7d448a789610\",\"deployed_minutes_ago\":70.6}]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 7,
+   "tool": "get_flink_job_status",
+   "arguments": {},
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"operator\":{\"job_state\":\"RUNNING\",\"desired_state\":\"running\",\"lifecycle_state\":\"STABLE\",\"job_manager_status\":\"READY\",\"error\":null,\"job_started_minutes_ago\":10.4},\"pods\":[{\"name\":\"events-to-iceberg-d89f74dc6-2drm8\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":7,\"node\":\"lakehouse-worker2\",\"age_minutes\":7561.9,\"last_termination\":{\"container\":\"flink-main-container\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":12.1},\"component\":\"jobmanager\"},{\"name\":\"events-to-iceberg-d89f74dc6-86hlg\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":7,\"node\":\"lakehouse-worker3\",\"age_minutes\":7561.9,\"last_termination\":{\"container\":\"flink-main-container\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":12.1},\"component\":\"jobmanager\"},{\"name\":\"events-to-iceberg-taskmanager-15-1\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":0,\"node\":\"lakehouse-worker3\",\"age_minutes\":10.2,\"component\":\"taskmanager\"},{\"name\":\"events-to-iceberg-taskmanager-15-2\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":0,\"node\":\"lakehouse-worker\",\"age_minutes\":9.9,\"component\":\"taskmanager\"}],\"metrics\":{\"uptime_seconds\":590,\"restarts_last_15m\":0.0,\"completed_checkpoints_last_5m\":29.386,\"failed_checkpoints_last_10m\":3.02,\"last_checkpoint_duration_ms\":259.0,\"backpressured_fraction_10m\":0.0,\"consumer_lag\":800.0}}",
+   "replay_miss": false
+  },
+  {
+   "seq": 8,
+   "tool": "query_prometheus",
+   "arguments": {
+    "query": "kafka_server_replicamanager_underreplicatedpartitions{pod=\"lakehouse-dual-role-2\"}",
+    "range_minutes": 20,
+    "step_seconds": 60
+   },
+   "is_error": true,
+   "duration_ms": 0,
+   "result": "data source error: no data returned for this request",
+   "replay_miss": true
+  }
+ ],
+ "turns": 4,
+ "usage": {
+  "input": 34936,
+  "output": 4320,
+  "cache_read": 10521,
+  "cache_write": 3507
+ },
+ "models_used": [
+  "claude-sonnet-4-6"
+ ],
+ "unsupported_evidence": [],
+ "reasoning_summaries": [
+  "Let me investigate the KafkaBrokerDown alert. I'll start by checking the Kafka status, nodes, and the runbook simultaneously.",
+  "Interesting findings:\n1. All 3 broker pods are Running and Ready (1/1)\n2. All 3 nodes are Ready\n3. But broker `lakehouse-dual-role-2` metrics endpoint is NOT being scraped (`brokers_scraped_up: false` for `lakehouse-dual-role-2`)\n4. All 3 brokers had terminations ~12.1 minutes ago with exit code 255 (Unknown reason) - this is suspicious\n5. Under-replicated partitions: 60 (non-zero, meaning partitions are under-replicated)\n6. Under min ISR partitions: 0 (so writes are still possible)\nConsumer lag for the flink-events-to-iceberg job is at 800, and the alert went off at 07:09:48 UTC. All three brokers going down within about the same window is suspicious, so I'm wondering whether a node or network event caused them all to restart together. The scrape gap on `lakehouse-dual-role-2`, even though its pod reports Running and Ready, looks like the network-isolation case the runbook describes.\n\nThe runbook warns against restarting a broker that is cut off from the network, since a restart would not reach the fault and would erase the evidence. So before touching anything, I want the broker logs for `lakehouse-dual-role-2`, the recent changes, the events in the kafka namespace, and the Flink job status to see what the lag is doing.\n\n",
+  "This is very revealing! Let me piece together what happened:\n\n1. **All 3 brokers restarted ~12 minutes ago** (exit_code 255, reason Unknown) - this is consistent with a brief network disruption or some external event\n2. **Broker-2 (`lakehouse-dual-role-2`) is not being scraped by Prometheus** - its metrics endpoint is not reachable, even though the pod is Running/Ready\n3. **Broker-2's logs show DNS resolution failures**: `java.net.UnknownHostException: lakehouse-dual-role-0.lakehouse-kafka-brokers.kafka.svc` - broker-2 cannot reach broker-0 via DNS\nBroker-2 looks cut off from the rest of the KRaft quorum: it's stuck in election states and can't reach the other brokers. That lines up with 60 under-replicated partitions, though none are below min-ISR, so writes should still go through. Consumer lag has reached 800, which means Flink is starting to fall behind.\n\nChaos Mesh was deployed about 70 minutes ago, which seems worth checking against the timing. Around 10 to 11 minutes ago, every pod in the kafka namespace, including the Strimzi operator, the entity operator, the kafka exporter, and all three brokers, started failing readiness and liveness probes at once. That points to a namespace-wide network disruption, possibly from a network policy change.\n\nThe chaos-mesh deployment was about 70 minutes ago, but the health check failures only started 10 to 11 minutes ago, so I need to check whether chaos experiments ran in between. The runbook says a Running and Ready broker that is unreachable is probably cut off from the network and not crashed, and it points at recent changes including chaos experiments. Broker-2's DNS failures to broker-0 fit that, so chaos experiments are now the main thing to look into.\n\nBroker-2 is cut off from the other brokers, and the rest of the picture (health failures across the whole namespace, the Chaos Mesh deployment timing) points to a network-level fault rather than a crash. The runbook's wording about a Running and Ready broker that is ",
+  "Let me now synthesize what I know:\n\n1. **All pods in the kafka namespace had readiness/liveness failures ~10-12 minutes ago** (all 3 brokers, strimzi operator, entity operator, kafka exporter all simultaneously). This strongly points to a network-wide disruption event in the kafka namespace.\n\n2. **Exit code 255 / reason \"Unknown\"** for all terminated pods (3 kafka brokers, 2 Flink pods) at exactly the same time ~12.1 minutes ago - this is a node/network level kill, not a graceful shutdown.\n\n3. **Chaos Mesh was deployed ~70 minutes ago** - the deployment included chaos-mesh-local. The disruption lines up with the alert firing time around 07:09:48 UTC, so I'm checking whether a Chaos Mesh network experiment was scheduled to run. Broker-2 looks cut off from the rest of the cluster: DNS lookups for its own service name fail, it can't reach the controller, KRaft elections keep timing out, and Prometheus can't scrape it.\n\nI'm reading the alert as being about broker-2 being unreachable from Prometheus, so the \"2 of 3 brokers reachable\" wording is what I need to check against the alert's actual text.\n\nThe root cause looks like broker-2 being cut off from the rest of the network, probably by a Chaos Mesh fault experiment that ran about twelve minutes ago. The runbook points to escalation rather than a restart, since restarting would wipe the evidence and leave the network fault in place. Writes are degraded with 60 under-replicated partitions, but they're still going through because brokers 0 and 1 keep min.insync.replicas=2.\n\nFlink is still running, though it's behind with a consumer lag of about 800 messages. No data has been lost.\n\n"
+ ],
+ "output_retries": [],
+ "trace_id": "",
+ "error": ""
+}

@@ -108,7 +108,7 @@ async def test_an_early_answer_does_not_use_up_the_retry_for_the_real_one():
                         answer())
     inv = await Agent(AgentConfig(), model, FakeBackend()).investigate(TRIGGER)
     assert inv.outcome == "diagnosed" and len(inv.output_retries) == 2
-    assert "investigate with the tools first" in inv.output_retries[0].lower()
+    assert "not called any tools" in inv.output_retries[0].lower()
 
 
 @pytest.mark.anyio
@@ -145,10 +145,20 @@ async def test_unknown_tool_never_reaches_the_backend():
 
 
 @pytest.mark.anyio
-async def test_evidence_from_tools_never_called_is_flagged():
-    model, _ = scripted([ToolCallPart("get_nodes", {}, "a")], answer(evidence_tool="get_kafka_status"))
+async def test_evidence_from_tools_never_called_is_sent_back():
+    model, _ = scripted([ToolCallPart("get_nodes", {}, "a")], answer(evidence_tool="get_kafka_status"),
+                        answer(evidence_tool="get_nodes"))
     inv = await Agent(AgentConfig(), model, FakeBackend()).investigate(TRIGGER)
-    assert inv.outcome == "diagnosed" and inv.unsupported_evidence == ["get_kafka_status"]
+    assert inv.outcome == "diagnosed" and inv.unsupported_evidence == []
+    assert len(inv.output_retries) == 1 and "get_kafka_status" in inv.output_retries[0]
+
+
+@pytest.mark.anyio
+async def test_a_diagnosis_without_evidence_is_sent_back_with_its_own_reason():
+    empty = json.dumps({**json.loads(diagnosis()), "evidence": []})
+    model, _ = scripted([ToolCallPart("get_kafka_status", {}, "a")], [TextPart(empty)], answer())
+    inv = await Agent(AgentConfig(), model, FakeBackend()).investigate(TRIGGER)
+    assert inv.outcome == "diagnosed" and "no evidence" in inv.output_retries[0].lower()
 
 
 @pytest.mark.anyio
@@ -157,10 +167,11 @@ async def test_backend_failures_are_tool_errors_the_model_sees():
         async def call(self, name, arguments):
             raise ConnectionError("mcp down")
 
-    model, calls = scripted([ToolCallPart("get_nodes", {}, "a")], answer(evidence_tool="get_nodes"))
+    model, calls = scripted([ToolCallPart("get_nodes", {}, "a")], *[answer(evidence_tool="get_nodes")] * 3)
     inv = await Agent(AgentConfig(), model, Broken()).investigate(TRIGGER)
     assert inv.tool_calls[0].is_error and "ConnectionError" in inv.tool_calls[0].result
-    assert inv.unsupported_evidence == ["get_nodes"]       # an error result is not evidence
+    # An error result is not evidence: citing it is sent back until the retries run out.
+    assert inv.outcome == "invalid_output" and all("get_nodes" in r for r in inv.output_retries)
 
 
 @pytest.mark.anyio

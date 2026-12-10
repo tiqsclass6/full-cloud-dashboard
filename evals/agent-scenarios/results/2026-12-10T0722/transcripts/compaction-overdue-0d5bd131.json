@@ -1,0 +1,176 @@
+{
+ "id": "0d5bd131-d065-42db-ac5e-4556e3a0fc07",
+ "trigger": {
+  "status": "firing",
+  "commonLabels": {
+   "alertname": "IcebergCompactionOverdue",
+   "severity": "warning"
+  },
+  "alerts": [
+   {
+    "status": "firing",
+    "labels": {
+     "alertname": "IcebergCompactionOverdue",
+     "container": "iceberg-exporter",
+     "endpoint": "metrics",
+     "instance": "10.244.2.2:9400",
+     "job": "iceberg-exporter",
+     "namespace": "apps",
+     "pod": "iceberg-exporter-86cf5cd58c-gxps9",
+     "prometheus": "monitoring/kps-prometheus",
+     "service": "iceberg-exporter",
+     "severity": "warning",
+     "table": "lakehouse.events"
+    },
+    "annotations": {
+     "description": "The hourly compaction job is not running or not succeeding.",
+     "runbook_url": "docs/runbooks/lakehouse.md#icebergcompactionoverdue",
+     "summary": "lakehouse.events has not been compacted for over 6 hours"
+    },
+    "startsAt": "2026-12-10T07:20:20.738Z"
+   }
+  ]
+ },
+ "model": "us.anthropic.claude-sonnet-4-6",
+ "started_at": 1796887525.200177,
+ "finished_at": 1796887545.7991211,
+ "outcome": "diagnosed",
+ "diagnosis": {
+  "summary": "The lakehouse.events Iceberg table has not been compacted for ~361 hours (~15 days). All 146 data files are small files and 1,664 snapshots have accumulated. The compaction schedule is suspended and the last Spark compaction driver pod succeeded over 15 days ago \u2014 compaction needs to be triggered manually now.",
+  "root_cause_category": "iceberg_maintenance",
+  "root_cause": "The Iceberg compaction CronJob schedule is suspended in this environment, so compaction only runs on demand. No compaction job has been submitted for ~361 hours. The lakehouse.events table now has 146 small data files (100% small-file ratio) and 1,664 snapshots, causing query performance degradation and increased S3 request costs. The last compaction driver pod (events-compaction-ops-0f5f7ab7-driver, age ~21,671 min / ~361 h) confirms the timestamp matches last_compaction_hours_ago exactly.",
+  "confidence": "high",
+  "impact": "Query performance on lakehouse.events is degraded due to 146 small files and 1,664 snapshots. S3 GET/LIST costs are elevated. Flink ingestion is continuing normally (last commit 2.2 minutes ago) so no data loss, but reads will be slow until compaction runs.",
+  "evidence": [
+   {
+    "tool": "get_iceberg_table_health",
+    "finding": "lakehouse.events: 146 data_files, 146 small_data_files (100%), 1,664 snapshots, last_compaction_hours_ago=361.2, last_commit_minutes_ago=2.2 \u2014 table is actively receiving data but has not been compacted in ~15 days."
+   },
+   {
+    "tool": "list_firing_alerts",
+    "finding": "IcebergCompactionOverdue firing for lakehouse.events (0.5 min). A second alert LakehouseReconciliationStale also firing (16.3 min) \u2014 separate issue."
+   },
+   {
+    "tool": "get_pods",
+    "finding": "events-compaction-ops-0f5f7ab7-driver pod is in Succeeded phase with age_minutes=21,671 (~361 h), confirming the last compaction completed ~15 days ago and no subsequent run has occurred."
+   },
+   {
+    "tool": "get_argocd_apps",
+    "finding": "All Argo CD apps Synced and Healthy. No deployment regressions. spark-operator-local is healthy."
+   },
+   {
+    "tool": "get_recent_changes",
+    "finding": "No deployments in the last 24 hours. The suspended schedule is a known local environment configuration, not a regression."
+   }
+  ],
+  "proposed_action": {
+   "action": "run_iceberg_compaction",
+   "parameters": {
+    "namespace": "",
+    "pod": "",
+    "table": "lakehouse.events"
+   },
+   "rationale": "The table has 146 small files (100% ratio) and 1,664 snapshots with no compaction in 361 hours. The Spark operator is healthy and the last compaction job succeeded, so it is safe to submit a new compaction run now. This directly resolves the IcebergCompactionOverdue alert and restores query performance."
+  },
+  "runbook": "docs/runbooks/lakehouse.md#icebergcompactionoverdue",
+  "follow_ups": [
+   "Investigate and resolve the separate LakehouseReconciliationStale alert (lakehouse.events_reconciliation has missed 3 reconciliation runs \u2014 event loss could go undetected).",
+   "Consider re-enabling or scheduling periodic compaction for lakehouse.events to prevent recurrence; 361 hours between compactions is far too long for a table receiving continuous Flink commits.",
+   "After compaction completes, verify snapshot count is reduced and small_data_files drops significantly.",
+   "The iceberg-exporter pod has 9 restarts (last exit_code=1 ~33 min ago) \u2014 check whether exporter instability contributed to any metric gaps or whether it has a separate underlying issue."
+  ]
+ },
+ "tool_calls": [
+  {
+   "seq": 1,
+   "tool": "get_iceberg_table_health",
+   "arguments": {},
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"tables\":{\"lakehouse.events\":{\"exporter_up\":1.0,\"data_files\":146.0,\"small_data_files\":146.0,\"delete_files\":0.0,\"snapshots\":1664.0,\"records\":1317001.0,\"manifests\":67.0,\"last_commit_minutes_ago\":2.2,\"last_compaction_hours_ago\":361.2},\"lakehouse.events_hourly\":{\"exporter_up\":1.0,\"data_files\":4.0,\"small_data_files\":4.0,\"delete_files\":0.0,\"snapshots\":4.0,\"records\":180.0,\"manifests\":2.0,\"last_commit_minutes_ago\":37918.1,\"last_compaction_hours_ago\":null},\"lakehouse.events_reconciliation\":{\"exporter_up\":1.0,\"data_files\":23.0,\"small_data_files\":23.0,\"delete_files\":0.0,\"snapshots\":23.0,\"records\":23.0,\"manifests\":23.0,\"last_commit_minutes_ago\":23250.8,\"last_compaction_hours_ago\":null},\"lakehouse.events_skipped\":{\"exporter_up\":1.0,\"data_files\":17.0,\"small_data_files\":17.0,\"delete_files\":0.0,\"snapshots\":301.0,\"records\":1283.0,\"manifests\":9.0,\"last_commit_minutes_ago\":2.2,\"last_compaction_hours_ago\":null}},\"small_file_threshold\":\"data files under 32 MiB\"}",
+   "replay_miss": false
+  },
+  {
+   "seq": 2,
+   "tool": "search_runbooks",
+   "arguments": {
+    "query": "IcebergCompactionOverdue"
+   },
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"results\":[{\"runbook\":\"docs/runbooks/lakehouse.md#icebergcompactionoverdue\",\"title\":\"Runbook: Iceberg tables and Spark jobs\",\"heading\":\"IcebergCompactionOverdue\",\"text\":\"**Meaning:** no compaction for over 6 hours while small files keep accumulating.\\n**Impact:** query performance may degrade and S3 request costs increase.\\n**Fix:** as IcebergSmallFilesHigh. A table that was never compacted does not fire this alert (the timestamp is NaN).\"}]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 3,
+   "tool": "list_firing_alerts",
+   "arguments": {},
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"count\":2,\"alerts\":[{\"alertname\":\"LakehouseReconciliationStale\",\"severity\":\"warning\",\"labels\":{\"table\":\"lakehouse.events_reconciliation\"},\"summary\":\"The offset reconciliation has missed three runs\",\"description\":\"Nothing checks that every accepted event reached the lakehouse, so a loss would go unnoticed.\",\"runbook_url\":\"docs/runbooks/lakehouse.md#lakehousereconciliationstale\",\"firing_for_minutes\":16.3},{\"alertname\":\"IcebergCompactionOverdue\",\"severity\":\"warning\",\"labels\":{\"container\":\"iceberg-exporter\",\"job\":\"iceberg-exporter\",\"namespace\":\"apps\",\"pod\":\"iceberg-exporter-86cf5cd58c-gxps9\",\"table\":\"lakehouse.events\"},\"summary\":\"lakehouse.events has not been compacted for over 6 hours\",\"description\":\"The hourly compaction job is not running or not succeeding.\",\"runbook_url\":\"docs/runbooks/lakehouse.md#icebergcompactionoverdue\",\"firing_for_minutes\":0.5}]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 4,
+   "tool": "get_pods",
+   "arguments": {
+    "namespace": "apps"
+   },
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"namespace\":\"apps\",\"pod_count\":8,\"pods\":[{\"name\":\"events-compaction-ops-0f5f7ab7-driver\",\"phase\":\"Succeeded\",\"ready\":\"0/1\",\"restarts\":0,\"node\":\"lakehouse-worker3\",\"age_minutes\":21671.6},{\"name\":\"events-to-iceberg-7bbb886b7d-tctl4\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":1,\"node\":\"lakehouse-worker3\",\"age_minutes\":21574.6,\"last_termination\":{\"container\":\"flink-main-container\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":33.3}},{\"name\":\"events-to-iceberg-7bbb886b7d-vjcvn\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":1,\"node\":\"lakehouse-worker\",\"age_minutes\":21574.6,\"last_termination\":{\"container\":\"flink-main-container\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":33.3}},{\"name\":\"events-to-iceberg-taskmanager-2-1\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":0,\"node\":\"lakehouse-worker3\",\"age_minutes\":31.4},{\"name\":\"events-to-iceberg-taskmanager-2-2\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":0,\"node\":\"lakehouse-worker2\",\"age_minutes\":31.1},{\"name\":\"iceberg-exporter-86cf5cd58c-gxps9\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":9,\"node\":\"lakehouse-worker3\",\"age_minutes\":21706.3,\"last_termination\":{\"container\":\"iceberg-exporter\",\"reason\":\"Error\",\"exit_code\":1,\"finished_minutes_ago\":32.6}},{\"name\":\"ingestion-service-784887d5cf-k9jwm\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":30,\"node\":\"lakehouse-worker2\",\"age_minutes\":30639.4,\"last_termination\":{\"container\":\"ingestion-service\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":33.3}},{\"name\":\"ingestion-service-784887d5cf-t7wvv\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":40,\"node\":\"lakehouse-worker\",\"age_minutes\":30638.9,\"last_termination\":{\"container\":\"ingestion-service\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":33.3}}]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 5,
+   "tool": "search_runbooks",
+   "arguments": {
+    "query": "IcebergSmallFilesHigh compaction Spark job"
+   },
+   "is_error": true,
+   "duration_ms": 0,
+   "result": "data source error: no data returned for this request",
+   "replay_miss": true
+  },
+  {
+   "seq": 6,
+   "tool": "get_recent_changes",
+   "arguments": {
+    "hours": 24
+   },
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"hours\":24,\"changes\":[]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 7,
+   "tool": "get_argocd_apps",
+   "arguments": {},
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"applications\":[{\"name\":\"ai-ops-access-local\",\"sync\":\"Synced\",\"health\":\"Healthy\",\"revision\":\"7d448a789610\",\"operation\":\"Succeeded\",\"operation_message\":\"successfully synced (all tasks run)\"},{\"name\":\"alloy-local\",\"sync\":\"Synced\",\"health\":\"Healthy\",\"revision\":\"1.15.0,7d448a789610\",\"operation\":\"Succeeded\",\"operation_message\":\"successfully synced (all tasks run)\"},{\"name\":\"chaos-mesh-local\",\"sync\":\"Synced\",\"health\":\"Healthy\",\"revision\":\"2.8.5,7d448a789610\",\"operation\":\"Succeeded\",\"operation_message\":\"successfully synced (all tasks run)\"},{\"name\":\"external-secrets-local\",\"sync\":\"Synced\",\"health\":\"Healthy\",\"revision\":\"2.14.0,7d448a789610\",\"operation\":\"Succeeded\",\"operation_message\":\"successfully synced (all tasks run)\"},{\"name\":\"flink-operator-local\",\"sync\":\"Synced\",\"health\":\"Healthy\",\"revision\":\"1.16.1,7d448a789610\",\"operation\":\"Succeeded\",\"operation_message\":\"successfully synced (all tasks run)\"},{\"name\":\"kube-prometheus-stack-local\",\"sync\":\"Synced\",\"health\":\"Healthy\",\"revision\":\"92.14.1,7d448a789610\",\"operation\":\"Succeeded\",\"operation_message\":\"successfully synced (no more tasks)\"},{\"name\":\"kyverno-local\",\"sync\":\"Synced\",\"health\":\"Healthy\",\"revision\":\"3.9.2,7d448a789610\",\"operation\":\"Succeeded\",\"operation_message\":\"successfully synced (no more tasks)\"},{\"name\":\"loki-local\",\"sync\":\"Synced\",\"health\":\"Healthy\",\"revision\":\"7.5.0,7d448a789610\",\"operation\":\"Succeeded\",\"operation_message\":\"successfully synced (all tasks run)\"},{\"name\":\"platform-local\",\"sync\":\"Synced\",\"health\":\"Healthy\",\"revision\":\"7d448a789610\",\"operation\":\"Succeeded\",\"operation_message\":\"successfully synced (all tasks run)\"},{\"name\":\"root\",\"sync\":\"Synced\",\"health\":\"Healthy\",\"revision\":\"7d448a789610\",\"operation\":\"Succeeded\",\"operation_message\":\"successfully synced (all tasks run)\"},{\"name\":\"spark-operator-local\",\"sync\":\"Synced\",\"health\":\"Healthy\",\"revision\":\"2.5.2,7d448a789610\",\"operation\":\"Succeeded\",\"operation_message\":\"successfully synced (all tasks run)\"},{\"name\":\"strimzi-local\",\"sync\":\"Synced\",\"health\":\"Healthy\",\"revision\":\"1.3.0,7d448a789610\",\"operation\":\"Succeeded\",\"operation_message\":\"successfully synced (all tasks run)\"},{\"name\":\"tempo-local\",\"sync\":\"Synced\",\"health\":\"Healthy\",\"revision\":\"1.24.4,7d448a789610\",\"operation\":\"Succeeded\",\"operation_message\":\"successfully synced (all tasks run)\"}]}",
+   "replay_miss": false
+  }
+ ],
+ "turns": 4,
+ "usage": {
+  "input": 22531,
+  "output": 1782,
+  "cache_read": 13904,
+  "cache_write": 0
+ },
+ "models_used": [
+  "claude-sonnet-4-6"
+ ],
+ "unsupported_evidence": [],
+ "reasoning_summaries": [
+  "Let me investigate the IcebergCompactionOverdue alert for the lakehouse.events table. I'll start by checking multiple things in parallel.",
+  "The iceberg table health shows:\n- lakehouse.events: last_compaction_hours_ago: 361.2 hours (~15 days!), 146 data files and ALL 146 are small files, 1664 snapshots\n- The compaction schedule is suspended locally, so I need to check if the Spark compaction job is running/failing\n\nLet me check the Spark jobs and pods in the apps namespace.",
+  "The Spark compaction job `events-compaction-ops-0f5f7ab7-driver` has Succeeded, but its age is 21671.6 minutes, which is about 361 hours ago - which matches the `last_compaction_hours_ago: 361.2` exactly! So the compaction job ran once ~15 days ago but hasn't run since, and the schedule is suspended. \n\nThe alert is straightforward - the compaction job hasn't run because the schedule is suspended. I need to run compaction now.\n\nLet me also check recent changes and get_recent_changes to see if the schedule was suspended intentionally.\nThe problem statement says the schedules are suspended locally, so compaction only runs when started by hand, which is what `run_iceberg_compaction` does. The table has 146 small data files, 1664 snapshots, and was last compacted about 361 hours ago, so it clearly needs compaction on `lakehouse.events`. I'll also check recent changes and the argocd apps to make sure nothing else is going on.\n\n",
+  "The situation is clear:\n1. No recent deployments, all Argo CD apps are healthy and synced.\n2. The last compaction job ran 361.2 hours ago (~15 days).\n3. The compaction schedule is suspended (as mentioned in the platform description).\n4. The table has 146 small data files, 1664 snapshots.\n5. The proposed action is to run compaction now.\n\nThe fix is straightforward: `run_iceberg_compaction` for `lakehouse.events`."
+ ],
+ "output_retries": [],
+ "trace_id": "",
+ "error": ""
+}

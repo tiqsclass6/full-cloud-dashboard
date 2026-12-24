@@ -30,7 +30,7 @@ stale_project_tags() {
     $2 == "test" || !($1 in k) {print $4}'
 }
 
-bash "${LOCAL_DIR}/scripts/aws-agentcore.sh" "${ENV_NAME}" down || echo "  (AgentCore target cleanup failed; terraform destroy may report the gateway in use)"
+bash "${LOCAL_DIR}/scripts/aws-agentcore.sh" "${ENV_NAME}" down || echo "  (AgentCore cleanup failed, see above; terraform destroy may report the gateway in use)"
 
 if kc get nodes >/dev/null 2>&1; then
   log "Stopping Argo CD"

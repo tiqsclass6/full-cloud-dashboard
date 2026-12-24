@@ -32,7 +32,12 @@ if [ "${ACTION}" = down ]; then
     for _ in $(seq 1 60); do [ "$(target_id)" = None ] && break; sleep 5; done
     ok "target ${TARGET} deleted"
   else ok "no target"; fi
-  ac delete-api-key-credential-provider --name "${PROVIDER}" >/dev/null 2>&1 && ok "provider ${PROVIDER} deleted" || ok "no provider"
+  # Look first: the delete call's exit status does not say whether the provider existed.
+  if err="$(ac get-api-key-credential-provider --name "${PROVIDER}" 2>&1 >/dev/null)"; then
+    if ac delete-api-key-credential-provider --name "${PROVIDER}" >/dev/null; then ok "provider ${PROVIDER} deleted"
+    else fail "could not delete provider ${PROVIDER}"; exit 1; fi
+  elif grep -q ResourceNotFoundException <<< "${err}"; then ok "no provider"
+  else fail "could not check provider ${PROVIDER}: ${err}"; exit 1; fi
   exit 0
 fi
 

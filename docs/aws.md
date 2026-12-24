@@ -225,3 +225,37 @@ A single run to check [**ADR 0013**](architecture-decisions/0013-reconcile-bound
 - **AgentCore beyond creating the Gateway**, the model, Hermes, and `aws-ai-test` (not run).
 - **The Kyverno ordering fix on a fresh install.** Its health check was tested with `argocd admin settings resource-overrides health` and on kind; the ordering itself shows only on a cluster where Kyverno comes up after the platform starts syncing.
 - **Spark jobs on dev under real load**: the run had 5,000 rows. The second Argo CD pass in `gitops-bootstrap.sh` ran on this fresh bootstrap (`Argo CD ServiceMonitors created`).
+
+## **Sixth run (2026-12-24, dev, the ops agent live on AgentCore)**
+
+A single run, the first with Bedrock access to Claude: the base environment, then the AgentCore Gateway target and Runtime, and the agent's end-to-end test with a real model call.
+
+| **Step**                | **Result**                                                                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| **`terraform apply`**   | Base environment, 165 resources (run by hand; its output was not kept)                                                                     |
+| **`aws-up`**            | Security gate failed on three fixable findings (below); after the fixes the gate passed, seven images pushed and signed                    |
+| **GitOps bootstrap**    | 14 of 14 applications Synced and Healthy in 19 minutes, `platform-dev` included, with no manual fix                                        |
+| **`aws-smoke`**         | Passed first time: brokers in 3 zones, RF=3, Flink RUNNING with IRSA, 6 checkpoints on S3, Athena 5,000 rows and 5,000 distinct            |
+| **`aws-agentcore`**     | Internal NLB, API key provider, Gateway target READY                                                                                       |
+| **Runtime apply**       | `-var agentcore_runtime=true`: plan 1 to add, applied in 9 min 24 s (4 min 30 s on 2026-11-03)                                             |
+| **`aws-ai-test`**       | All passed. End to end: outcome `diagnosed` on AgentCore, 5 tool calls ([**ai-ops.md**](ai-ops.md#first-live-diagnosis-on-aws-2026-12-24)) |
+| **`aws-security-test`** | Passed: signatures, synced secrets, RDS TLS, audit; Kafka 14, network policy 9, policy 22 checks                                           |
+| **`aws-down`**          | 30 minutes: 166 destroyed; leftover checks passed (no load balancers, VPC, cluster, RDS, log groups; state empty)                          |
+
+### **What the run found here (Sixth run)**
+
+- **The security gate stopped the first `aws-up` before any push.** Two CRITICAL findings in `kafka-clients` 4.3.1 (CVE-2026-111108, CVE-2026-111115; fixed in 4.3.2, released 2026-10-11) in the ingestion service, and six HIGH in Ubuntu's `libc` and `passwd` packages in the exporter image: the newest `eclipse-temurin:21-jre` still shipped the unpatched versions. Fixes: `kafka-clients` 4.3.2, and the exporter image now applies Ubuntu's security updates as the ingestion image already did.
+- **The GitOps publish failed on a missing Helm index.** `helm dependency build` could not open `spark-kubeflow-index.yaml` in the Helm repository cache under the Windows Temp folder (21 of 22 indexes were there). `helm repo update spark-kubeflow` restored it; the rest of `aws-up` (the GitOps bootstrap) was then run on its own.
+- **GPG locked twice** (before the publish and before `aws-gitops-push`): both need a signed snapshot commit, and the passphrase cache had expired.
+- **The Runtime apply took twice as long** as on 2026-11-03 (9 min 24 s).
+- **AgentCore did not hold the VPC this time:** `terraform destroy` removed the subnets without waiting on `agentic_ai` interfaces.
+- **11 EBS volumes were still `deleting`** when `aws-down` ended (its own message says so); a minute later all 11 were still `deleting`.
+- **Two `FailedMount` warnings on `kafka-admin`** (its secrets did not exist yet) at bootstrap; the agent reported them as unrelated. Both secrets existed and the pod was Running with 0 restarts when checked.
+- **The Gateway's console showed 19 invocations and a 15.8% error rate** (3 calls); not investigated.
+
+### **Not verified here (Sixth run)**
+
+- **A real incident on EKS.** The end-to-end alert is the test's synthetic `KafkaBrokerDown`; no fault was injected and no proposal or Slack approval happened on AWS.
+- **The 11 EBS volumes reaching `deleted`**: confirm with a later `make aws-down` (or the EC2 console).
+- **Which Gateway calls failed** and why.
+- **Langfuse on AWS**: it runs only on kind, so this run has no trace there; the investigation record in RDS is the trace.

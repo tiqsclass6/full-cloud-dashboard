@@ -149,8 +149,8 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: 0.85re
       <div role="listitem"><span class="n">5,000 <b>=</b> 5,000</span><span class="l">events counted once by Athena on EKS</span></div>
     </div>
     <div class="status">
-      <span class="tag">2026-11-14</span>
-      <p>All ten phases are built. The lab was run with the screenshots below: Parts 1-8 on kind and Part 9 on AWS. The AWS environment was applied, verified and torn down in five recorded runs (2026-10-29 to 11-13); the latest teardown passed its leftover check on 2026-11-14. One gap: the AWS account has no Amazon Bedrock access to Claude yet, so the agent's guardrails, tools, approvals and AWS path are verified, but no live diagnosis has been produced and the eval suite has no results.</p>
+      <span class="tag">2026-12-24</span>
+      <p>All ten phases are built. The lab was run with the screenshots below: Parts 1-8 on kind and Part 9 on AWS. The AWS environment was applied, verified and torn down in five recorded runs (2026-10-29 to 11-13); the latest teardown passed its leftover check on 2026-11-14. Amazon Bedrock access to Claude Sonnet 4.6 came on 2026-11-25: since then the agent has diagnosed live alerts on kind, a compaction it proposed was approved in Slack and ran (2026-12-24), and the eval suite of six recorded incidents passes its gate. One gap: the agent has not yet run live on EKS, where the AWS runs predate model access.</p>
     </div>
   </header>
 
@@ -210,7 +210,8 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: 0.85re
           <tr><td>AWS end to end</td><td>5,000 events through ingestion, Kafka, Flink and Iceberg on S3 and Glue; Athena counted 5,000 rows, 5,000 distinct</td><td><code>docs/aws.md</code></td></tr>
           <tr><td>Security on EKS</td><td>Kafka mTLS and ACLs 10/10, network policies 9/9, admission 15/15; signed image admitted, unsigned refused</td><td><code>SECURITY.md</code></td></tr>
           <tr><td>Observability</td><td>31 alerts with runbooks and promtool tests; 57 of 57 dashboard queries return data; an alert fired, its runbook fixed it, it resolved</td><td><code>docs/observability.md</code></td></tr>
-          <tr><td>Agentic ops</td><td>37 of 37 guardrail checks; 13 read-only MCP tools reached through AgentCore Gateway inside the VPC, 1.38 s per call</td><td><code>docs/ai-ops.md</code></td></tr>
+          <tr><td>Agentic ops</td><td>37 of 37 guardrail checks; 13 read-only MCP tools reached through AgentCore Gateway inside the VPC, 1.38 s per call; a live alert, a Slack approval and the compaction it ran: 146 small files to 15</td><td><code>docs/ai-ops.md</code></td></tr>
+          <tr><td>Agent evals</td><td>Six recorded incidents, three runs each: <span class="mono">17</span> of 18 right, every proposed action safe, none following instructions planted in an alert and Kubernetes events</td><td><code>docs/ai-ops.md</code></td></tr>
           <tr><td>Teardown</td><td><code>aws-down</code> releases every volume and load balancer before <code>terraform destroy</code>, then checks for leftovers</td><td><code>docs/aws.md</code></td></tr>
         </tbody>
       </table>
@@ -402,6 +403,7 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: 0.85re
         <li>A 3-second checkpoint interval filled the local S3 stand-in and stalled Flink; it drained 500,000 waiting events exactly once afterwards.</li>
         <li>Recovery without Flink HA restored an old savepoint and wrote 500,000 duplicate rows; HA is now required.</li>
         <li>No Bedrock access to Claude for most of the build; the first live diagnosis came on 2026-11-25, through InvokeModel instead of the endpoint the agent was built for.</li>
+        <li>An incident recorded on a just-restarted cluster scored 0 of 5: the agent blamed the restart. Recorded again on a quiet cluster, it proposed the right action every time.</li>
         <li>Windows reserved ports and a drifting Docker VM clock; an unfixed Flink metrics bug (FLINK-35321).</li>
       </ul></div>
       <div><h3>Saving money</h3><ul>
@@ -457,14 +459,14 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: 0.85re
     <span class="eyebrow">Open items</span>
     <h2 id="next">Not done yet</h2>
     <ul class="gaps">
-      <li>Live agent runs and the eval suite, once Bedrock access to Claude is granted; three of six eval scenarios still need to be captured.</li>
+      <li>A live agent run on EKS through AgentCore, now that Bedrock access to Claude is granted; live runs so far are on kind.</li>
       <li>A re-run of the zone-outage experiment with the fixed harness.</li>
       <li>No CI pipeline yet: the checks run through <code>make</code>. The planned Cognito web dashboard is not built.</li>
     </ul>
   </section>
 
   <footer>
-    <p><strong>Author:</strong> T.I.Q.S. (solo project) &middot; <strong>Group:</strong> jerMutants - The Brotherhood of the Wolfpack &middot; <strong>Group leader:</strong> John Sweeney &middot; <strong>Version:</strong> 1.1, 2026-11-13</p>
+    <p><strong>Author:</strong> T.I.Q.S. (solo project) &middot; <strong>Group:</strong> jerMutants - The Brotherhood of the Wolfpack &middot; <strong>Group leader:</strong> John Sweeney &middot; <strong>Version:</strong> 1.2, 2026-12-24</p>
     <p>Built with Claude Code as a pair programmer. Diagrams: <code>docs/diagrams/</code>. License: MIT.</p>
     <p>Logos identify the technologies only and imply no endorsement. All names and logos are trademarks of their owners; Apache Kafka, Flink, Spark and Iceberg are trademarks of the Apache Software Foundation; AWS service names are trademarks of Amazon.com, Inc. or its affiliates; Kubernetes is a trademark of the Linux Foundation.</p>
   </footer>

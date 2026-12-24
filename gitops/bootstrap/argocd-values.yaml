@@ -24,6 +24,23 @@ configs:
       return hs
     resource.customizations.health.policies.kyverno.io_ImageValidatingPolicy: *kyvernoPolicyHealth
     resource.customizations.health.policies.kyverno.io_GeneratingPolicy: *kyvernoPolicyHealth
+    # Strimzi resources are healthy once Ready for their current spec. Never Degraded: a broker roll or a cluster
+    # problem shows as Progressing (Kafka's own alerts cover the rest), so ArgoCDAppDegraded does not fire on rolls.
+    resource.customizations.health.kafka.strimzi.io_Kafka: &strimziHealth |
+      hs = {status = "Progressing", message = "Waiting for Strimzi to report Ready"}
+      local st = obj.status
+      if st and st.observedGeneration == obj.metadata.generation and st.conditions then
+        for _, c in ipairs(st.conditions) do
+          if c.type == "Ready" and c.status == "True" then
+            hs.status = "Healthy"
+            hs.message = "Ready"
+          elseif c.type == "NotReady" or (c.type == "Ready" and c.status ~= "True") then
+            hs.message = (c.reason or c.type) .. ": " .. (c.message or "not ready")
+          end
+        end
+      end
+      return hs
+    resource.customizations.health.kafka.strimzi.io_KafkaUser: *strimziHealth
 
 dex:
   enabled: false

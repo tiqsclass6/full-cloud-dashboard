@@ -250,12 +250,12 @@ A single run, the first with Bedrock access to Claude: the base environment, the
 - **The Runtime apply took twice as long** as on 2026-11-03 (9 min 24 s).
 - **AgentCore did not hold the VPC this time:** `terraform destroy` removed the subnets without waiting on `agentic_ai` interfaces.
 - **11 EBS volumes were still `deleting`** when `aws-down` ended (its own message says so); a minute later all 11 were still `deleting`.
-- **Two `FailedMount` warnings on `kafka-admin`** (its secrets did not exist yet) at bootstrap; the agent reported them as unrelated. Both secrets existed and the pod was Running with 0 restarts when checked.
-- **The Gateway's console showed 19 invocations and a 15.8% error rate** (3 calls); not investigated.
+- **Two `FailedMount` warnings on `kafka-admin`** (its secrets did not exist yet) at bootstrap; the agent reported them as unrelated. Both secrets existed and the pod was Running with 0 restarts when checked. **Fixed** after the run: Kafka and its users are in sync wave -1 with an Argo CD health check, so the toolbox starts after its secrets exist ([**gitops/README.md**](../gitops/README.md#fresh-install-ordering-found-on-the-first-from-scratch-run)).
+- **The Gateway's console showed 19 invocations and a 15.8% error rate** (3 calls). Its CloudWatch metrics (`AWS/Bedrock-AgentCore`, per MCP method) put all three on `server/discover`, one per session: the MCP SDK 2.x client first probes for the 2026-07-28 protocol, the Gateway rejects the probe (counted as `UserErrors`), and the client falls back to `initialize`. All 7 `tools/call` and 3 `tools/list` calls succeeded. **Fixed** after the run: the Gateway client (`gateway_backend` in `apps/ai-ops/ops_agent/backends.py`, used by the Runtime and `aws-ai-test`) skips the probe; a unit test checks that it sends `initialize` first. Our own tool server still gets the probe, which it supports.
 
 ### **Not verified here (Sixth run)**
 
 - **A real incident on EKS.** The end-to-end alert is the test's synthetic `KafkaBrokerDown`; no fault was injected and no proposal or Slack approval happened on AWS.
 - **The 11 EBS volumes reaching `deleted`**: confirm with a later `make aws-down` (or the EC2 console).
-- **Which Gateway calls failed** and why.
+- **The Gateway fix on AWS**: checked by a unit test only; the next run's Gateway metrics should show no `UserErrors`.
 - **Langfuse on AWS**: it runs only on kind, so this run has no trace there; the investigation record in RDS is the trace.

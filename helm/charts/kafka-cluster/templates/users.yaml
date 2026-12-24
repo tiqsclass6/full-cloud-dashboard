@@ -6,6 +6,8 @@ kind: KafkaUser
 metadata:
   name: {{ $name }}
   namespace: {{ $root.Values.namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
   labels:
     strimzi.io/cluster: {{ $root.Values.clusterName }}
     {{- include "lakehouse.stableLabels" (dict "root" $root "name" "kafka-users") | nindent 4 }}

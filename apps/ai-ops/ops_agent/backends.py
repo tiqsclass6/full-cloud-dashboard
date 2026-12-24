@@ -54,8 +54,9 @@ class SigV4Auth(httpx.Auth):
 class McpBackend:
     """The MCP tool server over Streamable HTTP. Use as an async context manager."""
 
-    def __init__(self, url: str, token: str = "", timeout_seconds: float = 60, auth: httpx.Auth | None = None) -> None:
-        self._url = url
+    def __init__(self, url: str, token: str = "", timeout_seconds: float = 60, auth: httpx.Auth | None = None,
+                 mode: str = "auto") -> None:
+        self._url, self._mode = url, mode
         headers = {"Authorization": f"Bearer {token}"} if token else {}
         self._http = httpx.AsyncClient(headers=headers, auth=auth, timeout=httpx.Timeout(30, read=timeout_seconds))
         self._client = None
@@ -66,7 +67,7 @@ class McpBackend:
         from mcp import Client
         from mcp.client.streamable_http import streamable_http_client
 
-        self._client = Client(streamable_http_client(self._url, http_client=self._http))
+        self._client = Client(streamable_http_client(self._url, http_client=self._http), mode=self._mode)
         await self._client.__aenter__()
         return self
 
@@ -87,6 +88,12 @@ class McpBackend:
         result = await self._client.call_tool(self._prefixed.get(name, name), arguments)
         text = "\n".join(c.text for c in result.content if getattr(c, "type", "") == "text")
         return ToolResult(text=text, is_error=bool(result.is_error))
+
+
+def gateway_backend(url: str, region: str) -> McpBackend:
+    """The AgentCore Gateway: SigV4-signed, initialize handshake only."""
+    # The Gateway rejects the server/discover probe of mode="auto" (a UserError per session, then the fallback).
+    return McpBackend(url, auth=SigV4Auth(region), mode="legacy")
 
 
 # Arguments that identify what a call is about; time windows and limits may differ on replay.

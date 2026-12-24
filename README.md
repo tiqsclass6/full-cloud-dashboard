@@ -50,7 +50,7 @@ A company may want to stream app or device events into a data lake that analysts
 
 ![Platform architecture](docs/diagrams/architecture.png)
 
-> **Status (2026-11-14): all ten phases built.** The lab was run with the screenshots below: Parts 1-8 of the [**runbook**](docs/lab/RUNBOOK.md) on the local kind cluster, and Part 9 on AWS (2026-11-13). The AWS environment was applied, verified and torn down in five recorded runs (2026-10-29, 10-30, 11-01, 11-03, 11-13; [**aws.md**](docs/aws.md), [**SECURITY.md**](SECURITY.md), [**ai-ops.md**](docs/ai-ops.md)); the latest teardown passed its leftover check on 2026-11-14, and no AWS environment exists now. **One gap:** the AWS account has no Amazon Bedrock access to Claude models yet, so the agent's guardrails, tools, approvals and AWS path are verified, but no live diagnosis has been produced and the agent eval suite has no results ([**details**](docs/ai-ops.md#not-verified)).
+> **Status (2026-12-24): all ten phases built.** The lab was run with the screenshots below: Parts 1-8 of the [**runbook**](docs/lab/RUNBOOK.md) on the local kind cluster, and Part 9 on AWS. The AWS environment was applied, verified and torn down in recorded runs from 2026-10-29 to 2026-12-24 ([**aws.md**](docs/aws.md), [**SECURITY.md**](SECURITY.md), [**ai-ops.md**](docs/ai-ops.md)); the latest teardown passed its leftover check on 2026-12-24, and no AWS environment exists now. Amazon Bedrock access to Claude Sonnet 4.6 came on 2026-11-25: the agent has diagnosed live alerts on kind, a compaction it proposed was approved in Slack and ran, the eval suite of six recorded incidents passes its gate, and on 2026-12-24 the agent produced its first live diagnosis on EKS through AgentCore ([**details**](docs/ai-ops.md#first-live-diagnosis-on-aws-2026-12-24)). **Still open:** a real fault, proposal and approval on EKS ([**not verified**](docs/ai-ops.md#not-verified)).
 
 ### **Results**
 
@@ -66,7 +66,7 @@ Numbers from recorded runs. Each was run once unless stated; the linked pages sa
 | **AWS end to end**           | 5,000 events through ingestion, Kafka, Flink and Iceberg on S3/Glue: **Athena counted 5,000 rows, 5,000 distinct**                                                                                                              | [**aws.md**](docs/aws.md)                           |
 | **Security on EKS**          | Kafka mTLS and ACLs 10/10, network policies 9/9, admission 15/15; signed image admitted, unsigned refused                                                                                                                       | [**SECURITY.md**](SECURITY.md)                      |
 | **Observability**            | 31 alerts with runbooks and promtool unit tests; 57 of 57 dashboard queries return data; an alert fired, its runbook fixed it, it resolved                                                                                      | [**observability.md**](docs/observability.md)       |
-| **Agentic ops (guardrails)** | 37 of 37 guardrail checks; 13 MCP tools reached through Amazon Bedrock AgentCore Gateway inside the VPC (1.38 s per call from the Runtime)                                                                                      | [**ai-ops.md**](docs/ai-ops.md)                     |
+| **Agentic ops (guardrails)** | 37 of 37 guardrail checks; 13 MCP tools reached through Amazon Bedrock AgentCore Gateway inside the VPC (1.38 s per call from the Runtime); a live diagnosis on AgentCore in 21.9 s                                             | [**ai-ops.md**](docs/ai-ops.md)                     |
 | **Teardown**                 | `aws-down` releases every volume and load balancer before `terraform destroy`, then checks for leftovers                                                                                                                        | [**aws.md**](docs/aws.md)                           |
 
 ### **How it works**
@@ -112,19 +112,19 @@ How the requirements of a senior staff data-platform role map to this repository
 
 ### **Phases**
 
-| **Phase** | **Scope**                                                                                                      | **Status**                                 |
-| --------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| **0**     | Baseline cleanup, git, cost guardrails                                                                         | done                                       |
-| **1**     | Local kind platform: Strimzi Kafka, Apicurio, SeaweedFS, Iceberg REST catalog, Postgres, kube-prometheus-stack | done                                       |
-| **2**     | Java ingestion service (Avro, Micrometer, JFR baseline)                                                        | done                                       |
-| **3**     | Flink to Iceberg job (exactly once, savepoint restart test, schema evolution)                                  | done                                       |
-| **4**     | PySpark jobs (compaction, snapshot expiry, aggregates, tuning)                                                 | done                                       |
-| **5**     | Helm umbrella chart, environment overlays, Argo CD                                                             | done                                       |
-| **6**     | AWS via Terraform (VPC, EKS, IRSA, KMS, S3, Glue, Athena, RDS, ECR)                                            | done                                       |
-| **7**     | Security and compliance (Kafka mTLS, Kyverno, network policies, SBOM, signing, audit, NIST 800-53 mapping)     | done                                       |
-| **8**     | Observability (SLOs, burn-rate alerts, dashboards as code, Loki, Tempo, Iceberg exporter) and chaos tests      | done                                       |
-| **9**     | Agentic ops: MCP tools, Pydantic AI agent, approvals, Langfuse, Hermes Agent, AgentCore, eval suite            | done; live model runs await Bedrock access |
-| **10**    | Docs and portfolio: README, skills map, architecture diagrams with official icons, workflow infographics       | done                                       |
+| **Phase** | **Scope**                                                                                                      | **Status**                                |
+| --------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| **0**     | Baseline cleanup, git, cost guardrails                                                                         | done                                      |
+| **1**     | Local kind platform: Strimzi Kafka, Apicurio, SeaweedFS, Iceberg REST catalog, Postgres, kube-prometheus-stack | done                                      |
+| **2**     | Java ingestion service (Avro, Micrometer, JFR baseline)                                                        | done                                      |
+| **3**     | Flink to Iceberg job (exactly once, savepoint restart test, schema evolution)                                  | done                                      |
+| **4**     | PySpark jobs (compaction, snapshot expiry, aggregates, tuning)                                                 | done                                      |
+| **5**     | Helm umbrella chart, environment overlays, Argo CD                                                             | done                                      |
+| **6**     | AWS via Terraform (VPC, EKS, IRSA, KMS, S3, Glue, Athena, RDS, ECR)                                            | done                                      |
+| **7**     | Security and compliance (Kafka mTLS, Kyverno, network policies, SBOM, signing, audit, NIST 800-53 mapping)     | done                                      |
+| **8**     | Observability (SLOs, burn-rate alerts, dashboards as code, Loki, Tempo, Iceberg exporter) and chaos tests      | done                                      |
+| **9**     | Agentic ops: MCP tools, Pydantic AI agent, approvals, Langfuse, Hermes Agent, AgentCore, eval suite            | done; live on kind and on EKS (AgentCore) |
+| **10**    | Docs and portfolio: README, skills map, architecture diagrams with official icons, workflow infographics       | done                                      |
 
 Next, outside the phases: run the agent and its eval suite once Bedrock access to Claude is granted; capture the three remaining eval scenarios; a web dashboard (Cognito and CloudFront) was planned as a thin product view and is not built.
 

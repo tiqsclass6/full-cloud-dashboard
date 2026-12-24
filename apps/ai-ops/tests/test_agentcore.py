@@ -3,12 +3,13 @@ import io
 import json
 from types import SimpleNamespace as NS
 
+import anyio
 import httpx2
 import pytest
 from starlette.testclient import TestClient
 
 from ops_agent import agent_app, runtime_app
-from ops_agent.backends import McpBackend, SigV4Auth, ToolResult
+from ops_agent.backends import McpBackend, SigV4Auth, ToolResult, gateway_backend
 from ops_agent.config import AgentConfig
 
 
@@ -30,6 +31,29 @@ async def test_gateway_prefixes_are_hidden_from_the_agent():
     assert [t["name"] for t in await backend.list_tools()] == ["get_nodes", "get_pods"]
     assert (await backend.call("get_pods", {"namespace": "kafka"})).text == "ok"
     assert calls == ["platform___get_pods"]
+
+
+async def _first_mcp_methods(backend: McpBackend) -> list[str]:
+    methods = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        methods.append(json.loads(request.content)["method"])
+        return httpx2.Response(400)        # refuse everything: only the methods sent matter
+
+    backend._http = httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
+    with anyio.fail_after(10):
+        with pytest.raises(Exception):
+            await backend.__aenter__()
+    return methods
+
+
+@pytest.mark.anyio
+async def test_gateway_backend_skips_the_discover_probe():
+    # The Gateway answers server/discover with an error (one UserError per session); go straight to initialize.
+    gateway = gateway_backend("https://gw/mcp", "us-east-1")
+    assert isinstance(gateway._http.auth, SigV4Auth)
+    assert (await _first_mcp_methods(gateway))[0] == "initialize"
+    assert (await _first_mcp_methods(McpBackend("http://mcp:8080/mcp")))[0] == "server/discover"
 
 
 def test_sigv4_signs_for_agentcore(monkeypatch):
@@ -60,7 +84,7 @@ class FakeTools:
 
 
 def test_runtime_contract(monkeypatch):
-    monkeypatch.setattr(runtime_app, "McpBackend", FakeTools)
+    monkeypatch.setattr(runtime_app, "gateway_backend", FakeTools)
     monkeypatch.setattr(runtime_app, "bedrock_client", lambda config: None)
     monkeypatch.setattr(runtime_app, "build_model", lambda config, client: None)
     client = TestClient(runtime_app.build_app(AgentConfig(gateway_url="https://gw/mcp")))

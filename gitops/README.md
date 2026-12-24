@@ -85,19 +85,22 @@ On an empty cluster Argo CD created everything in the platform chart at once. Th
 
 **Fix.** Argo CD sync waves in the charts:
 
-| **Wave** | **Resources**                                                                |
-| -------- | ---------------------------------------------------------------------------- |
-| **-4**   | namespaces, Kyverno policies (healthy once Kyverno enforces them)            |
-| **-3**   | secrets, Postgres, SeaweedFS                                                 |
-| **-2**   | Iceberg REST catalog, toolbox                                                |
-| **-1**   | bucket creation (now an Argo CD `Sync`-phase hook, so it runs in wave order) |
-| **0**    | everything else (Kafka, registry, ingestion, Flink, Spark schedules)         |
+| **Wave** | **Resources**                                                                                                                            |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| **-4**   | namespaces, Kyverno policies (healthy once Kyverno enforces them)                                                                        |
+| **-3**   | secrets, Postgres, SeaweedFS                                                                                                             |
+| **-2**   | Iceberg REST catalog, toolbox                                                                                                            |
+| **-1**   | bucket creation (now an Argo CD `Sync`-phase hook, so it runs in wave order); Kafka, its node pools, topics and users (since 2026-12-24) |
+| **0**    | everything else (registry, ingestion, Flink, Spark schedules, the `kafka-admin` toolbox)                                                 |
 
 Argo CD waits for each wave to be healthy before starting the next. The smoke test also gained two Flink checks (job RUNNING, checkpoints completing), because Argo CD's health for the FlinkDeployment did not flag the crash loop. On the second from-scratch run the JobManager started once, with no restarts.
 
 **Kyverno policies (added 2026-11-25).** On the fifth AWS run the platform synced before Kyverno was installed: the Deployments came first, the policies 18 minutes later. Kyverno then pinned image digests into the Deployment templates and started a second rollout, which stuck on full nodes ([**aws.md**](../docs/aws.md#what-the-run-found-here-fifth-run)). The policies are now in wave -4. A missing Kyverno CRD fails that wave, so Argo CD retries the sync and creates no workload until Kyverno is installed. A health check in `gitops/bootstrap/argocd-values.yaml` keeps each policy `Progressing` until Kyverno reports it ready (webhook configured), so the next wave also waits for enforcement.
 
+**Kafka (added 2026-12-24).** On the sixth AWS run the `kafka-admin` toolbox started before Strimzi had created its user certificate and the cluster CA secret, so its pod logged two `FailedMount` warnings until they existed; the ops agent then found them in `get_events` and had to rule them out ([**aws.md**](../docs/aws.md#what-the-run-found-here-sixth-run)). Kafka, its node pools, topics and users are now in wave -1, and a health check in `gitops/bootstrap/argocd-values.yaml` keeps `Kafka` and `KafkaUser` `Progressing` until Strimzi reports them Ready for their current spec, so wave 0 starts once the user secrets exist. The check never reports `Degraded`, so a broker roll does not fire `ArgoCDAppDegraded`. Verified on kind (2026-12-24): the check gives Healthy for the live objects and Progressing for an unreconciled spec, a NotReady user and a new user (`argocd admin settings resource-overrides health`); with self-heal paused, the `kafka-admin` user and Deployment deleted, then self-heal resumed, Argo CD created the user and Strimzi its secret at 09:10:18 and the Deployment at 09:10:20, and the new pod had no `FailedMount` events. Adding the annotations restarted no broker.
+
 ### **Not verified yet**
 - **The AWS overlays:** rendered and validated only, never deployed (Phase 6).
 - **The incident's exact path** (upgrading a FAILED job) is covered by HA and the chart guard, but the recovery test reached it only through JobManager failover; see the incident section.
 - **Single runs:** each test above was run once (twice for the fresh install), on one laptop.
+- **The Kafka wave on a fresh install** (kind or EKS): tested only by recreating one user and the toolbox on a running cluster. Consumers in other namespaces get their secrets through a Kyverno copy, which can still lag the source by a moment.

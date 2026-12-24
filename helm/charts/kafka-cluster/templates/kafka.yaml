@@ -6,6 +6,8 @@ kind: KafkaNodePool
 metadata:
   name: {{ .name }}
   namespace: {{ $root.Values.namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
   labels:
     strimzi.io/cluster: {{ $root.Values.clusterName }}
     {{- include "lakehouse.stableLabels" (dict "root" $root "name" (printf "kafka-%s" .name)) | nindent 4 }}
@@ -47,6 +49,10 @@ kind: Kafka
 metadata:
   name: {{ .Values.clusterName }}
   namespace: {{ .Values.namespace }}
+  # Wave -1 with a health check (gitops/bootstrap/argocd-values.yaml): wave 0 starts once the cluster and its user
+  # secrets exist, so kafka-admin, ingestion and Flink don't fail their mounts at bootstrap.
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
   labels:
     {{- include "lakehouse.stableLabels" (dict "root" $ "name" "kafka") | nindent 4 }}
 spec:
@@ -93,6 +99,8 @@ kind: KafkaTopic
 metadata:
   name: {{ $topic }}
   namespace: {{ $root.Values.namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
   labels:
     strimzi.io/cluster: {{ $root.Values.clusterName }}
     {{- include "lakehouse.stableLabels" (dict "root" $root "name" "kafka-topics") | nindent 4 }}

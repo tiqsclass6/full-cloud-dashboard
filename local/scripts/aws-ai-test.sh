@@ -36,10 +36,10 @@ status="$(aws bedrock-agentcore-control get-gateway-target --region "${REGION}" 
 [ "${status}" = READY ] && ok "target platform READY" || fail "target platform: ${status}"
 (cd "${REPO_ROOT}/apps/ai-ops" && AWS_REGION="${REGION}" "${PY}" -c "
 import asyncio, sys
-from ops_agent.backends import McpBackend, SigV4Auth
+from ops_agent.backends import gateway_backend
 async def main(url):
     url = url if url.rstrip('/').endswith('/mcp') else url.rstrip('/') + '/mcp'
-    async with McpBackend(url, auth=SigV4Auth('${REGION}')) as b:
+    async with gateway_backend(url, '${REGION}') as b:
         tools = await b.list_tools()
         r = await b.call('get_nodes', {})
         print(len(tools), r.is_error, r.text[:200].replace(chr(10), ' '))

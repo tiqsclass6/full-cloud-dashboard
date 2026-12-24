@@ -10,7 +10,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from ops_agent.agent import Agent, alert_context, build_model
-from ops_agent.backends import McpBackend, SigV4Auth
+from ops_agent.backends import McpBackend, gateway_backend
 from ops_agent.config import AgentConfig
 from ops_agent.model import bedrock_client
 from ops_agent.tracing import Tracer
@@ -25,7 +25,7 @@ def build_app(config: AgentConfig) -> Starlette:
     url = config.gateway_url if config.gateway_url.rstrip("/").endswith("/mcp") else config.gateway_url.rstrip("/") + "/mcp"
 
     def backend() -> McpBackend:
-        return McpBackend(url, auth=SigV4Auth(config.aws_region))
+        return gateway_backend(url, config.aws_region)
 
     async def ping(_: Request) -> Response:
         return JSONResponse({"status": "Healthy"})

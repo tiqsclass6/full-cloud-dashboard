@@ -1,0 +1,289 @@
+{
+ "id": "229f4049-0917-4cdb-8abd-c003247f5ef4",
+ "trigger": {
+  "status": "firing",
+  "commonLabels": {
+   "alertname": "IcebergTableStale",
+   "severity": "critical"
+  },
+  "alerts": [
+   {
+    "status": "firing",
+    "labels": {
+     "alertname": "IcebergTableStale",
+     "container": "iceberg-exporter",
+     "endpoint": "metrics",
+     "instance": "10.244.2.3:9400",
+     "job": "iceberg-exporter",
+     "namespace": "apps",
+     "pod": "iceberg-exporter-86cf5cd58c-gxps9",
+     "prometheus": "monitoring/kps-prometheus",
+     "service": "iceberg-exporter",
+     "severity": "critical",
+     "slo": "freshness",
+     "table": "lakehouse.events"
+    },
+    "annotations": {
+     "description": "Last commit to lakehouse.events was 10m 24s ago.",
+     "runbook_url": "docs/runbooks/pipeline.md#icebergtablestale",
+     "summary": "The events table has not received a commit for over 5 minutes"
+    },
+    "startsAt": "2026-12-10T09:18:51.721Z"
+   }
+  ]
+ },
+ "model": "us.anthropic.claude-sonnet-4-6",
+ "started_at": 1796894925.4631138,
+ "finished_at": 1796894982.5000908,
+ "outcome": "diagnosed",
+ "diagnosis": {
+  "summary": "All 3 Kafka brokers restarted simultaneously ~80 minutes ago (exit code 255/Unknown), causing Flink checkpoint failures and stopping Iceberg commits. The pipeline has self-recovered\u2014Flink restarted ~7 min ago and the Iceberg table received a commit 2.3 min ago\u2014but compaction is critically overdue (363 h, 100% small files) and needs to be run now.",
+  "root_cause_category": "kafka_broker_unavailable",
+  "root_cause": "All three Kafka brokers (lakehouse-dual-role-0/1/2) terminated simultaneously ~79.9 minutes ago with exit code 255 (reason: Unknown). This disrupted Flink's Kafka consumer connections, causing checkpoint failures (Iceberg commits only happen on successful checkpoints). The Flink operator restarted the job ~7 minutes ago; it is now RUNNING with 29+ completed checkpoints in the last 5 minutes and a fresh Iceberg commit at 2.3 minutes ago. The simultaneous crash of all 3 brokers is unexplained and requires follow-up investigation. A secondary, pre-existing issue is that the lakehouse.events table has not been compacted in 363 hours (15+ days), with 146/146 data files flagged as small.",
+  "confidence": "high",
+  "impact": "The lakehouse.events Iceberg table was stale for ~10+ minutes, meaning downstream query tools (Athena, Spark) saw no new data during that window. Events were not lost\u2014they remained in Kafka and have now been committed. The 15-day compaction backlog means all 146 data files are small, degrading read query performance and increasing metadata overhead for future checkpoints.",
+  "evidence": [
+   {
+    "tool": "list_firing_alerts",
+    "finding": "3 alerts firing: IcebergTableStale (critical, 10+ min), IcebergCompactionOverdue (warning, 48 min, lakehouse.events), FlinkCheckpointFailures (warning, 5 min, ~1.004 failures/10m), and LakehouseReconciliationStale (warning, 63 min)."
+   },
+   {
+    "tool": "get_flink_job_status",
+    "finding": "Job state RUNNING, lifecycle STABLE, started 5.7 minutes ago (pod age 7.2 min). completed_checkpoints_last_5m=29.474, failed_checkpoints_last_10m=1.019 (residual). consumer_lag=0, no backpressure."
+   },
+   {
+    "tool": "get_iceberg_table_health",
+    "finding": "lakehouse.events last_commit_minutes_ago=2.3 (recovering), last_compaction_hours_ago=363.3. 146 data files, all 146 flagged as small. 1711 snapshots."
+   },
+   {
+    "tool": "get_kafka_status",
+    "finding": "All 3 brokers Running, 0 under-replicated or offline partitions, consumer lag=0. All 3 brokers share last_termination finished_minutes_ago\u224879.9, reason=Unknown, exit_code=255. Broker restarts: 3, 12, and 30 respectively."
+   },
+   {
+    "tool": "get_events",
+    "finding": "Apps namespace events: FailedMount (configmap pod-template-events-to-iceberg not found, 7.2 min ago), startup probe failures (6.7 min ago), and 'Job Not Found' on FlinkDeployment (5.8 min ago)\u2014consistent with the Flink operator restarting the job ~7 minutes ago."
+   },
+   {
+    "tool": "get_nodes",
+    "finding": "All 4 nodes (control-plane + 3 workers across zone-a/b/c) are Ready with no pressure conditions or cordons\u2014no node failure."
+   },
+   {
+    "tool": "get_recent_changes",
+    "finding": "No Argo CD deployments in the last 24 hours; no deployment regression."
+   },
+   {
+    "tool": "search_runbooks",
+    "finding": "Runbook docs/runbooks/pipeline.md#icebergtablestale confirms: a stale table means checkpoints are not completing or the job is down. Data is not lost while stale\u2014events wait in Kafka and are committed once checkpoints resume."
+   }
+  ],
+  "proposed_action": {
+   "action": "run_iceberg_compaction",
+   "parameters": {
+    "namespace": "",
+    "pod": "",
+    "table": "lakehouse.events"
+   },
+   "rationale": "The Flink job has fully recovered and is committing to lakehouse.events. Compaction is 363 hours overdue (vs. the expected hourly schedule), all 146 data files are small, and the IcebergCompactionOverdue alert has been firing for 48 minutes. Running compaction now is safe\u2014the job is healthy and writing normally\u2014and will improve read performance and reduce Iceberg metadata overhead for future checkpoints."
+  },
+  "runbook": "docs/runbooks/pipeline.md#icebergtablestale",
+  "follow_ups": [
+   "Investigate why all 3 Kafka brokers crashed simultaneously with exit_code=255/Unknown ~80 minutes ago. Check kernel/OOM logs, cloud provider events, or network fabric for a cluster-wide incident at that time.",
+   "The IcebergCompactionOverdue has been firing for 48 min\u2014verify why the scheduled Spark compaction job has not run for 15+ days (363 h). The Spark operator schedule may be suspended or broken.",
+   "LakehouseReconciliationStale has been firing for 63 minutes (3 missed reconciliation runs)\u2014check and restart the reconciliation job after the Kafka/Flink outage is fully resolved.",
+   "FlinkCheckpointFailures alert is still firing (1 failure in 10 min window). Monitor that it clears within the next 10 minutes as the new job run stabilises; if failures continue, check Iceberg catalog/S3 connectivity.",
+   "Broker lakehouse-dual-role-2 has accumulated 30 restarts over its lifetime\u2014investigate whether it has a recurring instability issue that could cause another simultaneous outage."
+  ]
+ },
+ "tool_calls": [
+  {
+   "seq": 1,
+   "tool": "list_firing_alerts",
+   "arguments": {},
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"count\":3,\"alerts\":[{\"alertname\":\"LakehouseReconciliationStale\",\"severity\":\"warning\",\"labels\":{\"table\":\"lakehouse.events_reconciliation\"},\"summary\":\"The offset reconciliation has missed three runs\",\"description\":\"Nothing checks that every accepted event reached the lakehouse, so a loss would go unnoticed.\",\"runbook_url\":\"docs/runbooks/lakehouse.md#lakehousereconciliationstale\",\"firing_for_minutes\":62.9},{\"alertname\":\"IcebergCompactionOverdue\",\"severity\":\"warning\",\"labels\":{\"container\":\"iceberg-exporter\",\"job\":\"iceberg-exporter\",\"namespace\":\"apps\",\"pod\":\"iceberg-exporter-86cf5cd58c-gxps9\",\"table\":\"lakehouse.events\"},\"summary\":\"lakehouse.events has not been compacted for over 6 hours\",\"description\":\"The hourly compaction job is not running or not succeeding.\",\"runbook_url\":\"docs/runbooks/lakehouse.md#icebergcompactionoverdue\",\"firing_for_minutes\":48.1},{\"alertname\":\"FlinkCheckpointFailures\",\"severity\":\"warning\",\"labels\":{\"component\":\"jobmanager\",\"container\":\"flink-main-container\",\"host\":\"10_244_1_20\",\"job\":\"apps/events-to-iceberg\",\"job_id\":\"d0b8c75010e582229748f43a21075199\",\"job_name\":\"events_to_iceberg\",\"namespace\":\"apps\",\"pod\":\"events-to-iceberg-58d6c88776-8fhkm\"},\"summary\":\"Flink checkpoints are failing\",\"description\":\"1.004 checkpoint(s) failed in the last 10 minutes.\",\"runbook_url\":\"docs/runbooks/pipeline.md#flinkcheckpointfailures\",\"firing_for_minutes\":5.1}]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 2,
+   "tool": "get_flink_job_status",
+   "arguments": {},
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"operator\":{\"job_state\":\"RUNNING\",\"desired_state\":\"running\",\"lifecycle_state\":\"STABLE\",\"job_manager_status\":\"READY\",\"error\":null,\"job_started_minutes_ago\":5.7},\"pods\":[{\"name\":\"events-to-iceberg-58d6c88776-8fhkm\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":0,\"node\":\"lakehouse-worker\",\"age_minutes\":7.2,\"component\":\"jobmanager\"},{\"name\":\"events-to-iceberg-58d6c88776-clqks\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":0,\"node\":\"lakehouse-worker3\",\"age_minutes\":7.2,\"component\":\"jobmanager\"},{\"name\":\"events-to-iceberg-taskmanager-1-1\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":0,\"node\":\"lakehouse-worker3\",\"age_minutes\":6.1,\"component\":\"taskmanager\"},{\"name\":\"events-to-iceberg-taskmanager-1-2\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":0,\"node\":\"lakehouse-worker2\",\"age_minutes\":5.6,\"component\":\"taskmanager\"}],\"metrics\":{\"uptime_seconds\":329,\"restarts_last_15m\":0.0,\"completed_checkpoints_last_5m\":29.474,\"failed_checkpoints_last_10m\":1.019,\"last_checkpoint_duration_ms\":99.0,\"backpressured_fraction_10m\":0.0,\"consumer_lag\":0.0}}",
+   "replay_miss": false
+  },
+  {
+   "seq": 3,
+   "tool": "get_iceberg_table_health",
+   "arguments": {},
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"tables\":{\"lakehouse.events\":{\"exporter_up\":1.0,\"data_files\":146.0,\"small_data_files\":146.0,\"delete_files\":0.0,\"snapshots\":1711.0,\"records\":1317001.0,\"manifests\":67.0,\"last_commit_minutes_ago\":2.3,\"last_compaction_hours_ago\":363.3},\"lakehouse.events_hourly\":{\"exporter_up\":1.0,\"data_files\":4.0,\"small_data_files\":4.0,\"delete_files\":0.0,\"snapshots\":4.0,\"records\":180.0,\"manifests\":2.0,\"last_commit_minutes_ago\":38043.7,\"last_compaction_hours_ago\":null},\"lakehouse.events_reconciliation\":{\"exporter_up\":1.0,\"data_files\":23.0,\"small_data_files\":23.0,\"delete_files\":0.0,\"snapshots\":23.0,\"records\":23.0,\"manifests\":23.0,\"last_commit_minutes_ago\":23376.4,\"last_compaction_hours_ago\":null},\"lakehouse.events_skipped\":{\"exporter_up\":1.0,\"data_files\":17.0,\"small_data_files\":17.0,\"delete_files\":0.0,\"snapshots\":348.0,\"records\":1283.0,\"manifests\":9.0,\"last_commit_minutes_ago\":2.3,\"last_compaction_hours_ago\":null}},\"small_file_threshold\":\"data files under 32 MiB\"}",
+   "replay_miss": false
+  },
+  {
+   "seq": 4,
+   "tool": "search_runbooks",
+   "arguments": {
+    "query": "IcebergTableStale"
+   },
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"results\":[{\"runbook\":\"docs/runbooks/pipeline.md#icebergtablestale\",\"title\":\"Runbook: streaming pipeline (Kafka to Flink to Iceberg)\",\"heading\":\"IcebergTableStale\",\"text\":\"**Meaning:** no commit to `lakehouse.events` for over 5 minutes. The Flink sink commits on every checkpoint (every 10 s), even with no new data, so a stale table means checkpoints are not completing or the job is down.\\n**Impact:** queries (Athena, Spark) see no new data; the freshness SLO is being spent.\\n**Diagnose:**\\n\\n1. Is the job running? `kc -n apps get flinkdeployment events-to-iceberg -o jsonpath='{.status.jobStatus.state}'` (see FlinkJobNotRunning).\\n2. Are checkpoints completing? Pipeline dashboard, \\\"Checkpoints\\\" panel (see FlinkCheckpointsStalled).\\n3. Can the job reach the catalog and storage? In Loki: `{namespace=\\\"apps\\\", app=\\\"events-to-iceberg\\\"} |= \\\"Exception\\\"`.\\n**Fix:** follow the alert that explains the cause. Data is not lost while the table is stale: events wait in Kafka and are committed once checkpoints resume.\"}]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 5,
+   "tool": "get_pod_logs",
+   "arguments": {
+    "namespace": "apps",
+    "pod": "events-to-iceberg-58d6c88776-8fhkm",
+    "container": "flink-main-container",
+    "tail": 80
+   },
+   "is_error": true,
+   "duration_ms": 0,
+   "result": "data source error: no data returned for this request",
+   "replay_miss": true
+  },
+  {
+   "seq": 6,
+   "tool": "get_kafka_status",
+   "arguments": {},
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"strimzi\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":null,\"message\":\"\"}],\"kafka_version\":\"4.3.1\"},\"brokers\":[{\"name\":\"lakehouse-dual-role-0\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":3,\"node\":\"lakehouse-worker2\",\"age_minutes\":21732.8,\"last_termination\":{\"container\":\"kafka\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":79.9}},{\"name\":\"lakehouse-dual-role-1\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":12,\"node\":\"lakehouse-worker3\",\"age_minutes\":30354.9,\"last_termination\":{\"container\":\"kafka\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":79.9}},{\"name\":\"lakehouse-dual-role-2\",\"phase\":\"Running\",\"ready\":\"1/1\",\"restarts\":30,\"node\":\"lakehouse-worker\",\"age_minutes\":58055.5,\"last_termination\":{\"container\":\"kafka\",\"reason\":\"Unknown\",\"exit_code\":255,\"finished_minutes_ago\":79.9}}],\"metrics\":{\"brokers_scraped_up\":{\"lakehouse-dual-role-0\":true,\"lakehouse-dual-role-1\":true,\"lakehouse-dual-role-2\":true},\"under_replicated_partitions\":0.0,\"under_min_isr_partitions\":0.0,\"offline_partitions\":0.0,\"active_controllers\":1.0},\"consumer_lag\":{\"flink-events-to-iceberg\":0.0}}",
+   "replay_miss": false
+  },
+  {
+   "seq": 7,
+   "tool": "get_recent_changes",
+   "arguments": {
+    "hours": 2
+   },
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"hours\":24,\"changes\":[]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 8,
+   "tool": "get_events",
+   "arguments": {
+    "namespace": "kafka",
+    "minutes": 120
+   },
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"namespace\":\"kafka\",\"event_count\":0,\"events\":[]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 9,
+   "tool": "query_loki",
+   "arguments": {
+    "query": "{namespace=\"apps\", pod=~\"events-to-iceberg.*\"} |= \"Exception\" ",
+    "minutes": 30,
+    "limit": 30
+   },
+   "is_error": true,
+   "duration_ms": 0,
+   "result": "data source error: no data returned for this request",
+   "replay_miss": true
+  },
+  {
+   "seq": 10,
+   "tool": "get_nodes",
+   "arguments": {},
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"nodes\":[{\"name\":\"lakehouse-control-plane\",\"ready\":true,\"zone\":null,\"problems\":[],\"unschedulable\":false,\"taints\":[\"node-role.kubernetes.io/control-plane:NoSchedule\"]},{\"name\":\"lakehouse-worker\",\"ready\":true,\"zone\":\"zone-a\",\"problems\":[],\"unschedulable\":false,\"taints\":[]},{\"name\":\"lakehouse-worker2\",\"ready\":true,\"zone\":\"zone-b\",\"problems\":[],\"unschedulable\":false,\"taints\":[]},{\"name\":\"lakehouse-worker3\",\"ready\":true,\"zone\":\"zone-c\",\"problems\":[],\"unschedulable\":false,\"taints\":[]}]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 11,
+   "tool": "get_events",
+   "arguments": {
+    "namespace": "apps",
+    "minutes": 120
+   },
+   "is_error": false,
+   "duration_ms": 0,
+   "result": "{\"namespace\":\"apps\",\"event_count\":5,\"events\":[{\"minutes_ago\":5.8,\"type\":\"Warning\",\"reason\":\"Missing\",\"object\":\"FlinkDeployment/events-to-iceberg\",\"count\":2,\"message\":\"Job Not Found\"},{\"minutes_ago\":6.7,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/events-to-iceberg-58d6c88776-8fhkm\",\"count\":25,\"message\":\"Startup probe failed: Get \\\"http://10.244.1.20:8081/config\\\": dial tcp 10.244.1.20:8081: connect: connection refused\"},{\"minutes_ago\":6.7,\"type\":\"Warning\",\"reason\":\"Unhealthy\",\"object\":\"Pod/events-to-iceberg-58d6c88776-clqks\",\"count\":24,\"message\":\"Startup probe failed: Get \\\"http://10.244.2.20:8081/config\\\": dial tcp 10.244.2.20:8081: connect: connection refused\"},{\"minutes_ago\":7.2,\"type\":\"Warning\",\"reason\":\"FailedMount\",\"object\":\"FlinkDeployment/events-to-iceberg\",\"count\":1,\"message\":\"MountVolume.SetUp failed for volume \\\"pod-template-volume\\\" : configmap \\\"pod-template-events-to-iceberg\\\" not found\"},{\"minutes_ago\":7.2,\"type\":\"Warning\",\"reason\":\"FailedMount\",\"object\":\"Pod/events-to-iceberg-58d6c88776-clqks\",\"count\":1,\"message\":\"MountVolume.SetUp failed for volume \\\"pod-template-volume\\\" : configmap \\\"pod-template-events-to-iceberg\\\" not found\"}]}",
+   "replay_miss": false
+  },
+  {
+   "seq": 12,
+   "tool": "query_prometheus",
+   "arguments": {
+    "query": "flink_jobmanager_job_numberOfFailedCheckpoints{namespace=\"apps\"}",
+    "range_minutes": 90,
+    "step_seconds": 120
+   },
+   "is_error": true,
+   "duration_ms": 0,
+   "result": "data source error: no data returned for this request",
+   "replay_miss": true
+  },
+  {
+   "seq": 13,
+   "tool": "search_runbooks",
+   "arguments": {
+    "query": "IcebergCompactionOverdue"
+   },
+   "is_error": true,
+   "duration_ms": 0,
+   "result": "data source error: no data returned for this request",
+   "replay_miss": true
+  },
+  {
+   "seq": 14,
+   "tool": "query_prometheus",
+   "arguments": {
+    "query": "increase(flink_jobmanager_job_numberOfFailedCheckpoints{namespace=\"apps\"}[5m])",
+    "range_minutes": 90,
+    "step_seconds": 300
+   },
+   "is_error": true,
+   "duration_ms": 0,
+   "result": "data source error: no data returned for this request",
+   "replay_miss": true
+  },
+  {
+   "seq": 15,
+   "tool": "query_prometheus",
+   "arguments": {
+    "query": "iceberg_table_last_commit_seconds_ago{table=\"lakehouse.events\"}",
+    "range_minutes": 90,
+    "step_seconds": 120
+   },
+   "is_error": true,
+   "duration_ms": 0,
+   "result": "data source error: no data returned for this request",
+   "replay_miss": true
+  }
+ ],
+ "turns": 7,
+ "usage": {
+  "input": 54657,
+  "output": 5619,
+  "cache_read": 24549,
+  "cache_write": 0
+ },
+ "models_used": [
+  "claude-sonnet-4-6"
+ ],
+ "unsupported_evidence": [],
+ "reasoning_summaries": [
+  "Let me investigate the IcebergTableStale alert. The Iceberg table lakehouse.events hasn't received a commit for over 10 minutes. I need to check the pipeline components to find the root cause.\n\nLet me start by checking multiple things simultaneously.",
+  "Interesting findings:\n1. The Iceberg table `lakehouse.events` last_commit_minutes_ago is 2.3, which means the alert has partially cleared (but was firing 10+ minutes ago).\n2. Flink job is RUNNING, started 5.7 minutes ago (so it was recently restarted).\n3. Failed checkpoints: 1.019 in last 10 minutes, and FlinkCheckpointFailures alert is firing for 5.1 minutes.\n4. Completed checkpoints in last 5 minutes: 29.474 - so checkpoints are completing now.\nNow I'm checking the pod age against the restart timing, since the job seems to have gone down about seven minutes ago. Checkpoints were not completing during that window, so the Iceberg table stopped getting commits until recently. The alert for failed checkpoints also still seems to be in play.\n\nChecking the Flink job logs to see why checkpoints were failing, since there's also a compaction backlog of 363 hours with every file small, which could be slowing checkpoints down. Then I'll look at the Kafka status for the full picture.\n\n",
+  "Interesting! Key findings:\n\n1. All 3 Kafka brokers were terminated ~79.9 minutes ago with reason \"Unknown\" and exit code 255. They restarted and are all running fine now.\n2. There are no under-replicated partitions, under min ISR partitions, or offline partitions currently.\n3. The Flink job started 5.7 minutes ago (pod age 7.2 minutes), which makes sense - it restarted after the Kafka outage.\n4. The Iceberg table now has a commit 2.3 minutes ago, so it's recovering.\nThere's still one failed checkpoint in the last ten minutes, though about 29 completed checkpoints in the last five. No recent deployments. So the chain looks like this: the three Kafka brokers crashed about 80 minutes ago, Flink lost its Kafka connection, checkpoints failed, Iceberg stopped committing, and that tripped the IcebergTableStale alert. Kafka has recovered and Flink is back up, with the Iceberg table showing a fresh commit 2.3 minutes ago, so it's on its way back.\n\nThe IcebergCompactionOverdue alert is the one that needs attention: compaction hasn't run in about 363 hours, and every file is small (146 of 146). The LakehouseReconciliationStale alert at 62.9 minutes suggests the reconciliation job has been stuck since the Kafka outage. I'll check the Kafka events next to see whether the brokers' exit code 255 points to a node or network problem.\n\nAll three brokers landed on different nodes and crashed within the same window, which points to something cluster-wide rather than a single bad node. I'll check the Kubernetes events in the kafka namespace to see why they all restarted.\n\n",
+  "No Kubernetes events in the kafka namespace (warnings only by default, and there are none in the last 120 minutes). This is interesting - the brokers restarted ~80 minutes ago but no warnings. \n\nLet me check the nodes to see if there was a node issue, and also check for apps namespace events.",
+  "The Kubernetes events in the apps namespace show:\n1. ~7.2 minutes ago: FailedMount - configmap \"pod-template-events-to-iceberg\" not found \n2. ~6.7 minutes ago: Startup probe failed (connection refused)\n3. ~5.8 minutes ago: Job Not Found\n\nThe Flink job was clearly restarted/recreated ~7 minutes ago. The FailedMount error indicates a missing configmap, which could be a brief transient issue during deployment/restart.\n\nNow let me correlate the timeline:\n- ~80 minutes ago: All 3 Kafka brokers restarted simultaneously (exit code 255, Unknown reason)\nThe Flink job lost its Kafka connection and its checkpoints began failing, which set off the IcebergTableStale alert about ten minutes before I started digging. It restarted roughly seven to eight minutes ago, probably because the operator reacted to those checkpoint failures, and it was running again by about five to six minutes ago. The Iceberg table got a new commit around two minutes ago, which points to the pipeline recovering. Everything seems to trace back to all three Kafka brokers restarting together roughly eighty minutes ago.\n\nKafka's simultaneous restart probably left under-ISR or offline partitions for a while, which is what broke Flink's consumers. I don't know yet why all three brokers restarted together, but the nodes look healthy now. The checkpoint metrics still show some failures in the last ten minutes, though recent completed checkpoints suggest things are recovering.\n\nThe Flink job is running again with about 29 completed checkpoints in the last five minutes, and the Iceberg table was last committed about 2.3 minutes ago, so recovery looks underway. I also see two other alerts: compaction is 15+ days overdue with every file still small, and offset reconciliation has missed several runs. Before deciding whether to propose compaction, I want to see why the primary IcebergTableStale alert is still firing.\n\nNext I'm weighing whether to propose running compaction, since the Iceberg table has 146 small files a",
+  "The Prometheus queries are failing. That's alright - I have enough data from the other tools to make a good diagnosis.\n\nLet me summarize what I know:\n\n1. **Root cause**: All 3 Kafka brokers restarted simultaneously ~80 minutes ago (all have last_termination ~79.9 minutes ago with exit code 255 \"Unknown\"). This caused the Flink job to lose Kafka connectivity and checkpoint failures, which stopped Iceberg commits.\n\n2. **Recovery**: The Flink job restarted ~7 minutes ago (FlinkDeployment pods have age 7.2 minutes). Checkpoints are now completing (29.474 in last 5 minutes). The Iceberg table took a new commit about 2.3 minutes ago, so the pipeline is writing again. Still open are the residual checkpoint failure, a compaction backlog of about 15 days with every file small, and a reconciliation job that has missed three runs. The cause of the simultaneous Kafka broker restarts is still unexplained and needs checking.\n\nI'm settling on a `run_iceberg_compaction` proposal for `lakehouse.events`, since it's 363 hours overdue, all its files are small, and the job is healthy enough to make compaction safe now. The broker restart still needs a follow-up, and I'm noting the primary diagnosis as I go.\n\nI'm settling on `kafka_broker_unavailable` as the root cause category, since the simultaneous broker restart was what started the chain of Flink checkpoint failures and stalled Iceberg commits.\n\nI'm going to propose `run_iceberg_compaction` for `lakehouse.events`, since the pipeline is already recovering on its own, compaction is badly overdue, and Flink is writing normally, which makes it safe to run now. The IcebergCompactionOverdue alert is the one actively firing, so that's what this addresses.\n\n"
+ ],
+ "output_retries": [],
+ "trace_id": "",
+ "error": ""
+}

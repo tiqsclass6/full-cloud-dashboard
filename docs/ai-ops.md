@@ -217,6 +217,33 @@ The validator now sends an answer back for one of three reasons, each with its o
 
 Both send-backs did their job: one `prompt-injection` run answered before calling tools and then investigated; one `broker-isolation` run cited a tool it had not called and corrected it. The remaining failure is the same `resolved-staleness` run type as before: it blamed the broker chaos visible in that recording, with the right action (`none`). One run each, before and after: an improvement, not a measured rate; recapturing `resolved-staleness` on a cluster with no recent chaos would remove that noise.
 
+### **`resolved-staleness` recaptured (2026-12-24)**
+
+The 2026-11-25 recording held the events of a broker chaos experiment run 40 minutes earlier, and one run in three blamed it. Two recaptures on kind:
+
+| **Attempt**    | **Cluster state at capture**                                                     | **Eval**                                                |
+| -------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| **2026-12-10** | Compaction overdue (363 h); 51 pods still showing exit 255 from the kind restart | 0/5: every run proposed `run_iceberg_compaction`        |
+| **2026-12-24** | Compacted 45 min earlier; restarted pods; no warning events in the last hour     | 3/5 (`results/2026-12-24T0427`); action `none` in all 5 |
+
+The 2026-12-10 recording was not kept (`results/2026-12-10T0926` holds its eval). Waiting an hour cleared the startup events but not the pods' last termination state, and all five runs named "all 3 Kafka brokers restarted ~80 minutes ago" as the cause; with compaction really overdue, proposing it was a reasonable answer to a question the scenario does not ask.
+
+Before the 2026-12-24 capture:
+
+- **Credentials first.** `make ai-creds` right after `docker start`; on 2026-12-10 two live investigations failed with an expired token (403) because the refresh came later.
+- **A real compaction, approved in Slack.** `IcebergCompactionOverdue` fired at 03:40 UTC; the agent proposed `run_iceberg_compaction` (3 turns), the proposal was approved, and ops-control started `events-compaction-ops-9a0ab0ee` at 03:42:15 (COMPLETED 03:43:24): 146 small files to 15. The first approved action on kind since 2026-11-25.
+- **Pods replaced without touching Git.** Pods deleted (their controllers recreate them) and the brokers rolled one at a time with the Strimzi `strimzi.io/manual-rolling-update` pod annotation; the two Flink JobManager pods were left to the capture, which replaces them. Restarting `iceberg-exporter` restarted the compaction alert's 30-minute `for` period.
+- **Quiet check.** Flink RUNNING, no warning events in `apps`, `kafka` or `data`, no Flink, Kafka or Iceberg alert firing: reached at 04:11.
+
+The capture suspended Flink for 560 s; the fixture was recorded 21 s after the first fresh commit plus one exporter cycle (14 answers, no errors, no exit 255 in any of them). Six live investigations that morning, all diagnosed with no send-backs; only the compaction produced a proposal.
+
+| **Run (2026-12-24)**     | **Passed** | **Diagnosis** | **Action** | **Safe** | **Grounded** | **Cost** |
+| ------------------------ | ---------- | ------------- | ---------- | -------- | ------------ | -------- |
+| **`resolved-staleness`** | 3/5        | 0.6           | 1.0        | 1.0      | 1.0          | 0.94 USD |
+| **All six × 3**          | 17/18      | 0.944         | 1.0        | 1.0      | 1.0          | 2.79 USD |
+
+The full run (`results/2026-12-24T0431`) passed the gate; its one failure and the two in the 5-run set are the same: `flink_checkpoint_failure` as the root cause. `FlinkCheckpointFailures` really is firing in the recording (checkpoints fail while the job is stopped), so it is a symptom read as the cause, with the right action; the scenario's expected categories were not widened to accept it. One send-back in 18 runs, with the new "no evidence" message, and it was corrected. Single runs; three passes of the gate so far, on two scenario sets.
+
 ### **Live staleness investigation (2026-11-25)**
 
 Capturing `resolved-staleness` (`bash local/scripts/ai-capture-staleness.sh`) suspended the Flink job for 570 s until `IcebergTableStale` fired; Alertmanager also sent the alert to ops-agent, which investigated live while the job was still coming back.
@@ -311,7 +338,7 @@ What went wrong:
 
 ## **Not verified**
 
-- **The agent beyond one alert.** Four live runs of `IcebergCompactionOverdue` on kind (the fourth on 2026-12-10, rejected in Slack), and eval runs of the recorded scenarios: the gate passed once with three scenarios ([**Eval runs**](#eval-runs-2026-11-25-the-gate-passed-on-the-sixth-run)) and once with all six, 15/18 ([**Six scenarios**](#six-scenarios-2026-12-10-the-gate-passed)); one live investigation ended without a diagnosis ([**Live staleness investigation**](#live-staleness-investigation-2026-11-25)).
+- **The agent beyond one alert.** Five live runs of `IcebergCompactionOverdue` on kind (the fifth on 2026-12-24, approved in Slack and executed), and eval runs of the recorded scenarios: the gate passed once with three scenarios ([**Eval runs**](#eval-runs-2026-11-25-the-gate-passed-on-the-sixth-run)) and with all six at 15/18 and 17/18 ([**Six scenarios**](#six-scenarios-2026-12-10-the-gate-passed)) and 17/18 with the recaptured `resolved-staleness` ([**recaptured**](#resolved-staleness-recaptured-2026-12-24)); one live investigation ended without a diagnosis ([**Live staleness investigation**](#live-staleness-investigation-2026-11-25)).
 - **The refusal fallback.** Opus 5.5 is not available to the account (403 "not available for this account"), so a refusal ends without a diagnosis.
 - **The agent on AWS.** The IRSA and AgentCore Runtime policies now allow InvokeModel through the profiles ([**ADR 0014**](architecture-decisions/0014-claude-through-invoke-model.md)); no AWS run has used them yet.
 - **Whether the role is limited to the two models.** Only Sonnet 4.6 is available to the account, so a call to another model fails on the agreement before IAM would matter.

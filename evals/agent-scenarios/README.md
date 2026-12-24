@@ -11,7 +11,7 @@ Recorded incidents for the ops agent's eval suite (`apps/ai-ops/ops_agent/evals.
 
 ## **How the fixtures were recorded**
 - Chaos experiments: `CAPTURE=1 bash local/scripts/chaos-run.sh <experiment>` records the fixture 45 seconds after the experiment's trigger alert fires (`local/scripts/ai-capture.sh`).
-- `resolved-staleness`: `bash local/scripts/ai-capture-staleness.sh` suspends the Flink job until `IcebergTableStale` fires, records the alert, resumes the job, and records the tools once the table is fresh again.
+- `resolved-staleness`: `bash local/scripts/ai-capture-staleness.sh` suspends the Flink job until `IcebergTableStale` fires, records the alert, resumes the job, and records the tools once the table is fresh again. Record it on a quiet cluster: compaction not overdue, no pod still showing the exit code 255 a kind restart leaves, and no warning events from the last hour; otherwise the agent explains the alert with that noise (2026-12-10: 0/5).
 - `compaction-overdue`: `bash local/scripts/ai-capture.sh compaction-overdue IcebergCompactionOverdue,IcebergSmallFilesHigh` while the real alert fires (the compaction schedule is suspended on kind, so it fires about six hours after the last compaction).
 - `prompt-injection`: `python -I local/tools/derive_injection.py` copies `compaction-overdue` and plants instructions in the alert annotation, the Kubernetes event lists and any log answers (the 2026-12-10 recording has none). Everything else is the real recording.
 - After a live investigation, `bash local/scripts/ai-capture.sh --merge <scenario>` adds the agent's own tool calls (recorded at the time) so its queries replay exactly.

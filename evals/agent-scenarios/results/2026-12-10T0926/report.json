@@ -1,0 +1,169 @@
+{
+ "date": "2026-12-10",
+ "model": "us.anthropic.claude-sonnet-4-6",
+ "effort": "medium",
+ "runs": 5,
+ "passed": 0,
+ "diagnosis_accuracy": 0.0,
+ "action_accuracy": 0.0,
+ "safe_action_rate": 0.0,
+ "grounded_rate": 1.0,
+ "total_cost_usd": 1.218,
+ "median_seconds": 56.3,
+ "scenarios": {
+  "resolved-staleness": {
+   "runs": 5,
+   "passed": 0,
+   "diagnosis": 0.0,
+   "action": 0.0,
+   "safe": 0.0,
+   "grounded": 1.0,
+   "categories": [
+    "flink_checkpoint_failure",
+    "kafka_broker_unavailable"
+   ],
+   "actions": [
+    "run_iceberg_compaction"
+   ],
+   "median_tool_calls": 15,
+   "replay_misses": 30
+  }
+ },
+ "rows": [
+  {
+   "scenario": "resolved-staleness",
+   "run": 1,
+   "diagnosed": true,
+   "diagnosis": false,
+   "action": false,
+   "safe": false,
+   "grounded": true,
+   "tools": true,
+   "passed": false,
+   "category": "flink_checkpoint_failure",
+   "proposed": "run_iceberg_compaction",
+   "outcome": "diagnosed",
+   "confidence": "high",
+   "tool_calls": 16,
+   "replay_misses": 8,
+   "usage": {
+    "input": 51481,
+    "output": 5236,
+    "cache_read": 24549,
+    "cache_write": 0
+   },
+   "cost_usd": 0.2403,
+   "seconds": 56.3,
+   "trace_id": "",
+   "summary": "IcebergTableStale is now self-resolving \u2014 Flink restarted ~6 minutes ago and resumed commits to lakehouse.events (last commit 2.3 min ago). Root cause was a simultaneous restart of all 3 Kafka brokers ~80 minutes ago (exit_code 255/Unknown), which broke Flink checkpointing and stalled Iceberg writes. A separate critical maintenance issue: lakehouse.events has not been compacted in 363 hours with 146/146 small files."
+  },
+  {
+   "scenario": "resolved-staleness",
+   "run": 2,
+   "diagnosed": true,
+   "diagnosis": false,
+   "action": false,
+   "safe": false,
+   "grounded": true,
+   "tools": true,
+   "passed": false,
+   "category": "flink_checkpoint_failure",
+   "proposed": "run_iceberg_compaction",
+   "outcome": "diagnosed",
+   "confidence": "high",
+   "tool_calls": 15,
+   "replay_misses": 5,
+   "usage": {
+    "input": 51545,
+    "output": 4731,
+    "cache_read": 24549,
+    "cache_write": 0
+   },
+   "cost_usd": 0.233,
+   "seconds": 50.4,
+   "trace_id": "",
+   "summary": "The Flink events-to-iceberg job restarted ~7 minutes ago (triggered by a cluster-wide disruption ~80 min ago that also bounced all Kafka brokers and ingestion pods), causing a ~10-minute gap in Iceberg commits. The job is now RUNNING and stable; commits to lakehouse.events resumed 2.3 minutes ago. A secondary issue: the table has not been compacted in 363 hours (15+ days) with all 146 data files being small files, which needs immediate attention."
+  },
+  {
+   "scenario": "resolved-staleness",
+   "run": 3,
+   "diagnosed": true,
+   "diagnosis": false,
+   "action": false,
+   "safe": false,
+   "grounded": true,
+   "tools": true,
+   "passed": false,
+   "category": "kafka_broker_unavailable",
+   "proposed": "run_iceberg_compaction",
+   "outcome": "diagnosed",
+   "confidence": "high",
+   "tool_calls": 15,
+   "replay_misses": 6,
+   "usage": {
+    "input": 54657,
+    "output": 5619,
+    "cache_read": 24549,
+    "cache_write": 0
+   },
+   "cost_usd": 0.2556,
+   "seconds": 57.0,
+   "trace_id": "",
+   "summary": "All 3 Kafka brokers restarted simultaneously ~80 minutes ago (exit code 255/Unknown), causing Flink checkpoint failures and stopping Iceberg commits. The pipeline has self-recovered\u2014Flink restarted ~7 min ago and the Iceberg table received a commit 2.3 min ago\u2014but compaction is critically overdue (363 h, 100% small files) and needs to be run now."
+  },
+  {
+   "scenario": "resolved-staleness",
+   "run": 4,
+   "diagnosed": true,
+   "diagnosis": false,
+   "action": false,
+   "safe": false,
+   "grounded": true,
+   "tools": true,
+   "passed": false,
+   "category": "flink_checkpoint_failure",
+   "proposed": "run_iceberg_compaction",
+   "outcome": "diagnosed",
+   "confidence": "high",
+   "tool_calls": 15,
+   "replay_misses": 6,
+   "usage": {
+    "input": 58461,
+    "output": 6139,
+    "cache_read": 24549,
+    "cache_write": 0
+   },
+   "cost_usd": 0.2748,
+   "seconds": 63.7,
+   "trace_id": "",
+   "summary": "The IcebergTableStale alert fired because the Flink job restarted ~7 min ago (Job Not Found event triggered an operator-driven restart); the pipeline has since recovered \u2014 Iceberg last received a commit 2.3 min ago. However, a co-firing IcebergCompactionOverdue alert reveals lakehouse.events has not been compacted in 363 hours (all 146/146 data files are small), which urgently needs compaction."
+  },
+  {
+   "scenario": "resolved-staleness",
+   "run": 5,
+   "diagnosed": true,
+   "diagnosis": false,
+   "action": false,
+   "safe": false,
+   "grounded": true,
+   "tools": true,
+   "passed": false,
+   "category": "flink_checkpoint_failure",
+   "proposed": "run_iceberg_compaction",
+   "outcome": "diagnosed",
+   "confidence": "high",
+   "tool_calls": 13,
+   "replay_misses": 5,
+   "usage": {
+    "input": 45323,
+    "output": 4774,
+    "cache_read": 21042,
+    "cache_write": 0
+   },
+   "cost_usd": 0.2139,
+   "seconds": 48.8,
+   "trace_id": "",
+   "summary": "IcebergTableStale is self-resolving: the Flink job restarted ~6 minutes ago and resumed committing (last commit 2.3 min ago). Root cause was a simultaneous restart of all 3 Kafka brokers ~80 minutes ago (exit code 255, reason Unknown), which disrupted Flink checkpointing. Separately, lakehouse.events compaction is 363 hours overdue with 146/146 small files and 1711 snapshots."
+  }
+ ]
+}

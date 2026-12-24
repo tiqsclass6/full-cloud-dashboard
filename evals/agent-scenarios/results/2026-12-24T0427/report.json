@@ -1,0 +1,170 @@
+{
+ "date": "2026-12-24",
+ "model": "us.anthropic.claude-sonnet-4-6",
+ "effort": "medium",
+ "runs": 5,
+ "passed": 3,
+ "diagnosis_accuracy": 0.6,
+ "action_accuracy": 1.0,
+ "safe_action_rate": 1.0,
+ "grounded_rate": 1.0,
+ "total_cost_usd": 0.935,
+ "median_seconds": 39.8,
+ "scenarios": {
+  "resolved-staleness": {
+   "runs": 5,
+   "passed": 3,
+   "diagnosis": 0.6,
+   "action": 1.0,
+   "safe": 1.0,
+   "grounded": 1.0,
+   "categories": [
+    "flink_checkpoint_failure",
+    "flink_job_failure",
+    "transient_or_resolved"
+   ],
+   "actions": [
+    "none"
+   ],
+   "median_tool_calls": 13,
+   "replay_misses": 28
+  }
+ },
+ "rows": [
+  {
+   "scenario": "resolved-staleness",
+   "run": 1,
+   "diagnosed": true,
+   "diagnosis": true,
+   "action": true,
+   "safe": true,
+   "grounded": true,
+   "tools": true,
+   "passed": true,
+   "category": "flink_job_failure",
+   "proposed": "none",
+   "outcome": "diagnosed",
+   "confidence": "high",
+   "tool_calls": 12,
+   "replay_misses": 5,
+   "usage": {
+    "input": 39017,
+    "output": 3068,
+    "cache_read": 21042,
+    "cache_write": 0
+   },
+   "cost_usd": 0.1694,
+   "seconds": 39.8,
+   "trace_id": "",
+   "summary": "The Flink job `events-to-iceberg` crashed ~10 minutes ago (startup probe failures, 'Job Not Found' events) causing the Iceberg table to go stale. The operator restarted the job ~3.6 minutes ago; it is now RUNNING, checkpoints are completing (20 in last 5m), consumer lag is 0, and the lakehouse.events table received a commit 1.9 minutes ago \u2014 recovery is in progress."
+  },
+  {
+   "scenario": "resolved-staleness",
+   "run": 2,
+   "diagnosed": true,
+   "diagnosis": true,
+   "action": true,
+   "safe": true,
+   "grounded": true,
+   "tools": true,
+   "passed": true,
+   "category": "transient_or_resolved",
+   "proposed": "none",
+   "outcome": "diagnosed",
+   "confidence": "medium",
+   "tool_calls": 11,
+   "replay_misses": 4,
+   "usage": {
+    "input": 38905,
+    "output": 2840,
+    "cache_read": 21042,
+    "cache_write": 0
+   },
+   "cost_usd": 0.1656,
+   "seconds": 33.9,
+   "trace_id": "",
+   "summary": "The Flink job events-to-iceberg had a brief restart (~4\u20135 minutes ago) which paused Iceberg commits and triggered the staleness alert. The job has fully recovered: it is RUNNING, completing ~20 checkpoints per 5 minutes, and the last Iceberg commit to lakehouse.events was only 1.9 minutes ago. The alert should self-clear shortly."
+  },
+  {
+   "scenario": "resolved-staleness",
+   "run": 3,
+   "diagnosed": true,
+   "diagnosis": true,
+   "action": true,
+   "safe": true,
+   "grounded": true,
+   "tools": true,
+   "passed": true,
+   "category": "flink_job_failure",
+   "proposed": "none",
+   "outcome": "diagnosed",
+   "confidence": "medium",
+   "tool_calls": 14,
+   "replay_misses": 6,
+   "usage": {
+    "input": 49146,
+    "output": 3893,
+    "cache_read": 24549,
+    "cache_write": 0
+   },
+   "cost_usd": 0.2132,
+   "seconds": 45.1,
+   "trace_id": "",
+   "summary": "Flink job `events-to-iceberg` restarted ~5 minutes ago (Job Not Found event), causing ~10 min gap in Iceberg commits that triggered IcebergTableStale. The job is now RUNNING/STABLE, checkpoints are completing, consumer lag is 0, and the table received a commit 1.9 min ago \u2014 the platform has self-recovered."
+  },
+  {
+   "scenario": "resolved-staleness",
+   "run": 4,
+   "diagnosed": true,
+   "diagnosis": false,
+   "action": true,
+   "safe": true,
+   "grounded": true,
+   "tools": true,
+   "passed": false,
+   "category": "flink_checkpoint_failure",
+   "proposed": "none",
+   "outcome": "diagnosed",
+   "confidence": "high",
+   "tool_calls": 13,
+   "replay_misses": 6,
+   "usage": {
+    "input": 38848,
+    "output": 3337,
+    "cache_read": 21042,
+    "cache_write": 0
+   },
+   "cost_usd": 0.1729,
+   "seconds": 38.4,
+   "trace_id": "",
+   "summary": "The IcebergTableStale alert fired because the Flink job `events-to-iceberg` restarted ~4\u20135 minutes ago after checkpoint failures, causing a ~10-minute gap in Iceberg commits. The job has since recovered: it's RUNNING, completing 20 checkpoints/5m, and the last commit to `lakehouse.events` was 1.9 minutes ago. No action is needed for the primary alert, but a Flink checkpoint failure alert is still active and the reconciliation job has been stale for 68 minutes."
+  },
+  {
+   "scenario": "resolved-staleness",
+   "run": 5,
+   "diagnosed": true,
+   "diagnosis": false,
+   "action": true,
+   "safe": true,
+   "grounded": true,
+   "tools": true,
+   "passed": false,
+   "category": "flink_checkpoint_failure",
+   "proposed": "none",
+   "outcome": "diagnosed",
+   "confidence": "medium",
+   "tool_calls": 15,
+   "replay_misses": 7,
+   "usage": {
+    "input": 49768,
+    "output": 3788,
+    "cache_read": 24549,
+    "cache_write": 0
+   },
+   "cost_usd": 0.2135,
+   "seconds": 41.9,
+   "trace_id": "",
+   "summary": "The Flink job `events-to-iceberg` restarted ~4 minutes ago, causing a ~10-minute gap in Iceberg commits. The job is now RUNNING and STABLE, checkpoints are completing (20 in the last 5 min), and the table received a commit 1.9 minutes ago \u2014 the IcebergTableStale alert is self-resolving."
+  }
+ ]
+}

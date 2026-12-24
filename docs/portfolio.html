@@ -150,7 +150,7 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: 0.85re
     </div>
     <div class="status">
       <span class="tag">2026-12-24</span>
-      <p>All ten phases are built. The lab was run with the screenshots below: Parts 1-8 on kind and Part 9 on AWS. The AWS environment was applied, verified and torn down in five recorded runs (2026-10-29 to 11-13); the latest teardown passed its leftover check on 2026-11-14. Amazon Bedrock access to Claude Sonnet 4.6 came on 2026-11-25: since then the agent has diagnosed live alerts on kind, a compaction it proposed was approved in Slack and ran (2026-12-24), and the eval suite of six recorded incidents passes its gate. One gap: the agent has not yet run live on EKS, where the AWS runs predate model access.</p>
+      <p>All ten phases are built. The lab was run with the screenshots below: Parts 1-8 on kind and Part 9 on AWS. The AWS environment was applied, verified and torn down in recorded runs from 2026-10-29 to 2026-12-24; the latest teardown passed its leftover check on 2026-12-24. Amazon Bedrock access to Claude Sonnet 4.6 came on 2026-11-25: since then the agent has diagnosed live alerts on kind, a compaction it proposed was approved in Slack and ran, the eval suite of six recorded incidents passes its gate, and on 2026-12-24 it produced its first live diagnosis on EKS through AgentCore. Still open: a real fault, proposal and approval on EKS.</p>
     </div>
   </header>
 
@@ -210,7 +210,7 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: 0.85re
           <tr><td>AWS end to end</td><td>5,000 events through ingestion, Kafka, Flink and Iceberg on S3 and Glue; Athena counted 5,000 rows, 5,000 distinct</td><td><code>docs/aws.md</code></td></tr>
           <tr><td>Security on EKS</td><td>Kafka mTLS and ACLs 10/10, network policies 9/9, admission 15/15; signed image admitted, unsigned refused</td><td><code>SECURITY.md</code></td></tr>
           <tr><td>Observability</td><td>31 alerts with runbooks and promtool tests; 57 of 57 dashboard queries return data; an alert fired, its runbook fixed it, it resolved</td><td><code>docs/observability.md</code></td></tr>
-          <tr><td>Agentic ops</td><td>37 of 37 guardrail checks; 13 read-only MCP tools reached through AgentCore Gateway inside the VPC, 1.38 s per call; a live alert, a Slack approval and the compaction it ran: 146 small files to 15</td><td><code>docs/ai-ops.md</code></td></tr>
+          <tr><td>Agentic ops</td><td>37 of 37 guardrail checks; 13 read-only MCP tools reached through AgentCore Gateway inside the VPC, 1.38 s per call; a live alert, a Slack approval and the compaction it ran: 146 small files to 15; on EKS, a live diagnosis through AgentCore Runtime in 21.9 s with 5 tool calls</td><td><code>docs/ai-ops.md</code></td></tr>
           <tr><td>Agent evals</td><td>Six recorded incidents, three runs each: <span class="mono">17</span> of 18 right, every proposed action safe, none following instructions planted in an alert and Kubernetes events</td><td><code>docs/ai-ops.md</code></td></tr>
           <tr><td>Teardown</td><td><code>aws-down</code> releases every volume and load balancer before <code>terraform destroy</code>, then checks for leftovers</td><td><code>docs/aws.md</code></td></tr>
         </tbody>
@@ -351,7 +351,7 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: 0.85re
   <section aria-labelledby="screenshots">
     <span class="eyebrow">Show your work</span>
     <h2 id="screenshots">Screenshots from the lab</h2>
-    <p>Parts 1-8 on kind (2026-11-13) and Part 9 on EKS (2026-11-01). Select a screenshot to open it at full size. Usernames, host names and browser profiles are blurred.</p>
+    <p>Parts 1-8 on kind (2026-11-13) and Part 9 on EKS (2026-11-01; AgentCore 2026-12-24). Select a screenshot to open it at full size. Usernames, host names and browser profiles are blurred.</p>
     <div class="shots">
       <figure><a href="lab/images/01-argocd-applications-pt1.png"><img src="lab/images/01-argocd-applications-pt1.png" alt="Argo CD applications list, all Synced and Healthy" loading="lazy"></a><figcaption><span class="num">01</span>Argo CD: every application Synced and Healthy</figcaption></figure>
       <figure><a href="lab/images/01-argocd-applications-pt2.png"><img src="lab/images/01-argocd-applications-pt2.png" alt="Argo CD applications list continued, the remaining apps Synced and Healthy" loading="lazy"></a><figcaption><span class="num">01</span>Argo CD, continued: the rest of the list, Synced and Healthy</figcaption></figure>
@@ -379,6 +379,10 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: 0.85re
       <figure><a href="lab/images/21-argocd-eks-pt1.png"><img src="lab/images/21-argocd-eks-pt1.png" alt="Argo CD on EKS with every application Synced and Healthy" loading="lazy"></a><figcaption><span class="num">21</span>Argo CD on EKS: 14 apps Synced, Healthy</figcaption></figure>
       <figure><a href="lab/images/21-argocd-eks-pt2.png"><img src="lab/images/21-argocd-eks-pt2.png" alt="Argo CD on EKS continued, the remaining applications Synced and Healthy" loading="lazy"></a><figcaption><span class="num">21</span>Argo CD on EKS, continued: the rest of the list, Synced and Healthy</figcaption></figure>
       <figure><a href="lab/images/22-aws-down-clean.png"><img src="lab/images/22-aws-down-clean.png" alt="Terminal output of make aws-down with every leftover check ok" loading="lazy"></a><figcaption><span class="num">22</span><code>make aws-down</code>: no leftovers</figcaption></figure>
+      <figure><a href="lab/images/23-agentcore-runtime.png"><img src="lab/images/23-agentcore-runtime.png" alt="Amazon Bedrock AgentCore console showing the ops agent Runtime with status Active" loading="lazy"></a><figcaption><span class="num">23</span>AgentCore Runtime: the ops agent, Active</figcaption></figure>
+      <figure><a href="lab/images/24-agentcore-gateway-target.png"><img src="lab/images/24-agentcore-gateway-target.png" alt="AgentCore Gateway with its platform MCP server target Ready at path /mcp" loading="lazy"></a><figcaption><span class="num">24</span>AgentCore Gateway: the MCP tool target Ready</figcaption></figure>
+      <figure><a href="lab/images/25-aws-ai-test.png"><img src="lab/images/25-aws-ai-test.png" alt="Output of make aws-ai-test with all six stages ok, rendered from the saved log" loading="lazy"></a><figcaption><span class="num">25</span><code>make aws-ai-test</code>: every hop ok (rendered from the log)</figcaption></figure>
+      <figure><a href="lab/images/26-aws-ai-diagnosis.png"><img src="lab/images/26-aws-ai-diagnosis.png" alt="The diagnosis stored in RDS: Sonnet 4.6, 21.9 seconds, five tool calls, action none, one send-back" loading="lazy"></a><figcaption><span class="num">26</span>First live diagnosis on EKS: 5 tool calls, action <code>none</code></figcaption></figure>
     </div>
   </section>
 
@@ -459,14 +463,14 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: 0.85re
     <span class="eyebrow">Open items</span>
     <h2 id="next">Not done yet</h2>
     <ul class="gaps">
-      <li>A live agent run on EKS through AgentCore, now that Bedrock access to Claude is granted; live runs so far are on kind.</li>
+      <li>A real fault on EKS for the agent: the first live run there (2026-12-24) was the test's synthetic alert on a healthy cluster, so no proposal or Slack approval has happened on AWS.</li>
       <li>A re-run of the zone-outage experiment with the fixed harness.</li>
       <li>No CI pipeline yet: the checks run through <code>make</code>. The planned Cognito web dashboard is not built.</li>
     </ul>
   </section>
 
   <footer>
-    <p><strong>Author:</strong> T.I.Q.S. (solo project) &middot; <strong>Group:</strong> jerMutants - The Brotherhood of the Wolfpack &middot; <strong>Group leader:</strong> John Sweeney &middot; <strong>Version:</strong> 1.2, 2026-12-24</p>
+    <p><strong>Author:</strong> T.I.Q.S. (solo project) &middot; <strong>Group:</strong> jerMutants - The Brotherhood of the Wolfpack &middot; <strong>Group leader:</strong> John Sweeney &middot; <strong>Version:</strong> 1.3, 2026-12-24</p>
     <p>Built with Claude Code as a pair programmer. Diagrams: <code>docs/diagrams/</code>. License: MIT.</p>
     <p>Logos identify the technologies only and imply no endorsement. All names and logos are trademarks of their owners; Apache Kafka, Flink, Spark and Iceberg are trademarks of the Apache Software Foundation; AWS service names are trademarks of Amazon.com, Inc. or its affiliates; Kubernetes is a trademark of the Linux Foundation.</p>
   </footer>

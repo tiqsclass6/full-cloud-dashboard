@@ -448,6 +448,22 @@ Screenshot 18 (a Langfuse trace) needs Bedrock model access and was skipped; 20-
 
 ![aws-down leftover check](docs/lab/images/22-aws-down-clean.png)
 
+### **23. Amazon Bedrock AgentCore: the ops agent's Runtime, Active**
+
+![AgentCore Runtime](docs/lab/images/23-agentcore-runtime.png)
+
+### **24. AgentCore Gateway: the `platform` MCP target Ready**
+
+![AgentCore Gateway target](docs/lab/images/24-agentcore-gateway-target.png)
+
+### **25. `make aws-ai-test`: alert to agent on AgentCore to audit store in RDS, all checks passed**
+
+![aws-ai-test](docs/lab/images/25-aws-ai-test.png)
+
+### **26. The first live diagnosis on EKS (2026-12-24): Claude Sonnet 4.6, 21.9 s, 5 tool calls, action `none`**
+
+![The diagnosis in RDS](docs/lab/images/26-aws-ai-diagnosis.png)
+
 ---
 
 ## **Teardown**

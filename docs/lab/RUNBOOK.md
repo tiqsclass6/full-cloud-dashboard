@@ -418,6 +418,30 @@ Everything here runs in your AWS account in `us-east-1`. A person confirms every
    make aws-ai-test
    ```
 
+   > **[Screenshot 23] AWS console: the agent on AgentCore Runtime**
+   > File: `docs/lab/images/23-agentcore-runtime.png`
+   > How: **Amazon Bedrock AgentCore > Agents > lakehouse_dev_ops_agent > Configuration**. Show Status Active. Mask the account id in the Runtime ARN and the top-right menu.
+   >
+   > ![Screenshot 23: AWS console: the agent on AgentCore Runtime](images/23-agentcore-runtime.png)
+   >
+   > **[Screenshot 24] AWS console: the Gateway's MCP target Ready**
+   > File: `docs/lab/images/24-agentcore-gateway-target.png`
+   > How: **Amazon Bedrock AgentCore > Gateways > lakehouse-dev-ops-tools**, scroll to **Targets**: `platform`, Ready, MCP server at `/mcp`. Mask the account id.
+   >
+   > ![Screenshot 24: AWS console: the Gateway's MCP target Ready](images/24-agentcore-gateway-target.png)
+   >
+   > **[Screenshot 25] Terminal: `make aws-ai-test` passing**
+   > File: `docs/lab/images/25-aws-ai-test.png`
+   > How: capture the whole output, from `==> 1. Workloads` to `all checks passed`. The 2026-12-24 image was rendered from the saved log as an HTML page (colours kept, 12-digit numbers masked), not captured from a terminal window.
+   >
+   > ![Screenshot 25: Terminal: `make aws-ai-test` passing](images/25-aws-ai-test.png)
+   >
+   > **[Screenshot 26] The diagnosis in the RDS audit store**
+   > File: `docs/lab/images/26-aws-ai-diagnosis.png`
+   > How: query `ops.investigations` and `ops.tool_calls` through `kubectl --context lakehouse-dev -n ai-ops exec deploy/ops-control -- python -c ...` for the investigation `aws-ai-test` created; show the outcome, model, tokens, diagnosis, evidence and tool calls. Rendered the same way as Screenshot 25.
+   >
+   > ![Screenshot 26: The diagnosis in the RDS audit store](images/26-aws-ai-diagnosis.png)
+
 7. **Look at it:** port-forward the UIs from EKS with `KUBE_CONTEXT=lakehouse-dev bash local/scripts/ports.sh` (it skips Langfuse, Iceberg REST and S3, which run only on kind); Grafana's password comes from Secrets Manager (see Sign-in reference).
 
    > **[Screenshot 19] AWS console: the EKS cluster and its nodes**

@@ -1,0 +1,55 @@
+{
+  "experiment": "zone-outage",
+  "run_at": "2026-12-24T20:10:30Z",
+  "fault_seconds": 375,
+  "events_sent": 63850,
+  "retried_batches": 1,
+  "replies_discarded": 0,
+  "ingestion_pods_replaced": 1,
+  "duplicates_dropped_by_flink": 50,
+  "recovery_seconds": 184,
+  "max_consumer_lag": 650,
+  "max_checkpoint_ms": 3358,
+  "max_checkpoint_gap_seconds": 400,
+  "alerts_fired": [
+    {
+      "alert": "FlinkCheckpointFailures",
+      "seconds_after_fault_start": 100
+    },
+    {
+      "alert": "FlinkJobRestarting",
+      "seconds_after_fault_start": 148
+    },
+    {
+      "alert": "KafkaBrokerDown",
+      "seconds_after_fault_start": 181
+    },
+    {
+      "alert": "LakehouseReconciliationStale",
+      "seconds_after_fault_start": 358
+    },
+    {
+      "alert": "KafkaUnderReplicatedPartitions",
+      "seconds_after_fault_start": 376
+    },
+    {
+      "alert": "InfoInhibitor",
+      "seconds_after_fault_start": 445
+    }
+  ],
+  "expected_alerts": [
+    "KafkaBrokerDown"
+  ],
+  "forbidden_alerts": [
+    "FlinkJobNotRunning",
+    "FlinkCheckpointsStalled"
+  ],
+  "iceberg": {
+    "expected": 63850,
+    "found": 63850,
+    "missing": 0,
+    "duplicates": 0
+  },
+  "note": "the paused node ran the leading Flink JobManager; the standby on lakehouse-worker had to take over; the paused node ran the busy TaskManager (a spare ran on lakehouse-worker)",
+  "passed": true
+}

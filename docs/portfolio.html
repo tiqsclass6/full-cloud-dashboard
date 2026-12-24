@@ -464,7 +464,7 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: 0.85re
     <h2 id="next">Not done yet</h2>
     <ul class="gaps">
       <li>A real fault on EKS for the agent: the first live run there (2026-12-24) was the test's synthetic alert on a healthy cluster, so no proposal or Slack approval has happened on AWS.</li>
-      <li>A re-run of the zone-outage experiment with the fixed harness.</li>
+      <li>Replicas for the rest of the local data layer (Postgres, the Iceberg catalog, SeaweedFS): a zone outage that hits their node would stall the job on kind, as the single schema registry did until 2026-12-24.</li>
       <li>No CI pipeline yet: the checks run through <code>make</code>. The planned Cognito web dashboard is not built.</li>
     </ul>
   </section>

@@ -38,6 +38,8 @@ secrets:
 
 schema-registry:
   replicaCount: 2
+  topologySpread:
+    whenUnsatisfiable: DoNotSchedule
   datasource:
     url: jdbc:postgresql://<rds-endpoint>:5432/apicurio?sslmode=require
     credentialsSecret: schema-registry-db     # synced from Secrets Manager (helm/charts/secrets)

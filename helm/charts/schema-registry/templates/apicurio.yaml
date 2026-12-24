@@ -32,6 +32,13 @@ spec:
     spec:
       securityContext:
         {{- include "lakehouse.podSecurityContext" (dict "uid" 1001) | nindent 8 }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: {{ .Values.topologySpread.whenUnsatisfiable }}
+          labelSelector:
+            matchLabels:
+              {{- include "lakehouse.selectorLabels" $ctx | nindent 14 }}
       containers:
         - name: apicurio-registry
           image: {{ include "lakehouse.image" (dict "root" $ "image" .Values.image) }}
@@ -76,3 +83,18 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 256Mi
+{{- if gt (int .Values.replicaCount) 1 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: apicurio-registry
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "lakehouse.labels" $ctx | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "lakehouse.selectorLabels" $ctx | nindent 6 }}
+{{- end }}

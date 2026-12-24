@@ -1,6 +1,15 @@
 # Defaults match the local kind deployment; environment files in helm/values override them.
 namespace: data
-replicaCount: 1
+# Two replicas in different zones: Flink's Kafka source needs the registry to decode records after a restart, and a
+# single replica on a failed node stalled the job until Kubernetes evicted it (zone outage, 2026-12-24).
+replicaCount: 2
+
+podDisruptionBudget:
+  minAvailable: 1      # rendered only with more than one replica
+
+topologySpread:
+  # ScheduleAnyway locally (3 zones, few nodes); DoNotSchedule is safer on a real multi-AZ cluster.
+  whenUnsatisfiable: ScheduleAnyway
 
 image:
   repository: apicurio/apicurio-registry

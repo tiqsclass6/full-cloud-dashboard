@@ -45,6 +45,8 @@ postgresql:
   deploy: false
   host: postgres.data.svc
   port: 5432
+  # Prisma reads these from the URL; without socket_timeout a query to a frozen primary never returns. 60 s leaves room for migrations.
+  args: "connect_timeout=5&socket_timeout=60"
   auth:
     username: platform
     existingSecret: postgres-credentials        # copied from data/ by deploy-langfuse.sh

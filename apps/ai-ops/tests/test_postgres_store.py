@@ -111,3 +111,12 @@ def test_list_due_filters_and_orders_in_the_query(store):
     assert [p.id for p in store.list_due("pending", "expires_at", t)] == [ps[0].id, ps[1].id]
     assert [p.id for p in store.list_due("pending", "expires_at", t, limit=1)] == [ps[0].id]
     assert store.list_due("approved", "updated_at", t + 1) == []
+
+
+def test_an_operation_over_the_deadline_fails_instead_of_hanging():
+    slow = PostgresStore(URL, timeout=1)
+    t = time.time()
+    with pytest.raises(psycopg.OperationalError):
+        slow._exec("SELECT pg_sleep(20)")
+    assert time.time() - t < 5
+    assert PostgresStore(URL, timeout=1)._exec("SELECT 1") == [(1,)]  # a fresh connection still works

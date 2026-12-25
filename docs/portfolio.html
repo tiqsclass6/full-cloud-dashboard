@@ -468,7 +468,7 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: 0.85re
     <h2 id="next">Not done yet</h2>
     <ul class="gaps">
       <li>More faults on EKS for the agent: one fault type (compaction falling behind) has been diagnosed, approved in Slack and fixed there; restarts and rejected or expired proposals have not run on AWS.</li>
-      <li>Timeouts on the agent's audit store and Langfuse connections to Postgres, and a zone outage with the Postgres primary and SeaweedFS on the same node (the whole local data layer has replicas in every zone since 2026-12-25).</li>
+      <li>A zone outage with the Postgres primary and SeaweedFS on the same node (the whole local data layer has replicas in every zone since 2026-12-25), and alerts for Postgres.</li>
       <li>No CI pipeline yet: the checks run through <code>make</code>. The planned Cognito web dashboard is not built.</li>
     </ul>
   </section>

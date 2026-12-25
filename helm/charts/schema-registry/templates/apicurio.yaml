@@ -73,6 +73,15 @@ spec:
               port: 9000
             initialDelaySeconds: 15
             periodSeconds: 5
+          # Storage that failed to start (Postgres not ready yet) never retries: restart after two minutes of that.
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 9000
+            initialDelaySeconds: 60
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 12
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           # Read-only root filesystem: Quarkus only needs a writable /tmp.

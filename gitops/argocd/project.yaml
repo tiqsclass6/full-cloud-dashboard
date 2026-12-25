@@ -88,3 +88,4 @@ spec:
     - {group: sparkoperator.k8s.io, kind: ScheduledSparkApplication}
     - {group: external-secrets.io, kind: ExternalSecret}
     - {group: postgresql.cnpg.io, kind: Cluster}          # the local Postgres stand-in
+    - {group: postgresql.cnpg.io, kind: Database}         # its databases

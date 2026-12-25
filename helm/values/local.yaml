@@ -22,7 +22,7 @@ network-policies:
       to: {namespace: data, podLabels: {app: iceberg-rest}, ports: [8181]}
     - name: apps-to-s3
       from: {namespace: apps}
-      to: {namespace: data, podLabels: {app: seaweedfs}, ports: [8333]}
+      to: {namespace: data, podLabels: {app: seaweedfs-filer}, ports: [8333]}
     - name: ops-control-to-postgres
       from: {namespace: ai-ops, podLabels: {app: ops-control}}
       to: {namespace: data, podLabels: {app: postgres}, ports: [5432]}
@@ -32,7 +32,7 @@ network-policies:
       to: {namespace: data, podLabels: {app: postgres}, ports: [5432]}
     - name: langfuse-to-s3
       from: {namespace: langfuse}
-      to: {namespace: data, podLabels: {app: seaweedfs}, ports: [8333]}
+      to: {namespace: data, podLabels: {app: seaweedfs-filer}, ports: [8333]}
     - name: ops-agent-to-langfuse
       from: {namespace: ai-ops, podLabels: {app: ops-agent}}
       to: {namespace: langfuse, podLabels: {app.kubernetes.io/name: langfuse}, ports: [3000]}

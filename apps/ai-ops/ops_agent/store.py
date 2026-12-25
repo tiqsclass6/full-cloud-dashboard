@@ -2,8 +2,12 @@
 from __future__ import annotations
 
 import json
+import os
+import socket
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from typing import Any, Protocol
 
@@ -139,14 +143,34 @@ _PROPOSAL_COLUMNS = ("id, investigation_id, action, parameters, params_hash, rat
                      "extract(epoch from updated_at)")
 
 
-class PostgresStore:
-    def __init__(self, url: str) -> None:
-        self._url = url
+def _shut_down(conn: Any) -> None:
+    """Shut the connection's socket down, so a query waiting on it fails at once."""
+    try:
+        with socket.socket(fileno=os.dup(conn.fileno())) as s:
+            s.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass  # already closed
 
-    def _conn(self):
+
+class PostgresStore:
+    def __init__(self, url: str, timeout: float = 30.0) -> None:
+        self._url = url
+        self._timeout = timeout
+
+    @contextmanager
+    def _conn(self) -> Iterator[Any]:
         import psycopg
 
-        return psycopg.connect(self._url, autocommit=True, connect_timeout=5)
+        conn = psycopg.connect(self._url, autocommit=True, connect_timeout=5)
+        # libpq has no read timeout, and a frozen server still acknowledges TCP: end overdue operations here.
+        timer = threading.Timer(self._timeout, _shut_down, (conn,))
+        timer.daemon = True
+        timer.start()
+        try:
+            with conn:
+                yield conn
+        finally:
+            timer.cancel()
 
     def _exec(self, sql: str, params: tuple = ()) -> list[tuple]:
         with self._conn() as conn, conn.cursor() as cur:

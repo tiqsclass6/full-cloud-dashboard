@@ -80,7 +80,7 @@ The AWS console uses your own AWS sign-in (the identity your CLI uses, or your S
    make local-up
    ```
 
-   This creates a 4-node kind cluster (`kind-lakehouse`, three worker zones), builds and loads the images, installs Argo CD and an in-cluster Gitea, publishes the working tree to Gitea, and waits for Argo CD. First run: 20-40 minutes and several GB of images.
+   This creates a 4-node kind cluster (`kind-lakehouse`, three worker zones), builds and loads the images, installs Argo CD and an in-cluster Gitea, publishes the charts and Argo CD configuration to Gitea, and waits for Argo CD. First run: 20-40 minutes and several GB of images.
 
 2. Check every Argo CD application:
 
@@ -464,7 +464,34 @@ Everything here runs in your AWS account in `us-east-1`. A person confirms every
    >
    > ![Screenshot 21: Argo CD on EKS: every application Healthy](images/21-argocd-eks-pt2.png)
 
-8. **Tear down and check for leftovers:**
+8. **Optional, a real fault for the agent** (needs step 6 and `local/secrets/slack.env`; adds about 2 hours): make compaction fall behind and approve the agent's fix in Slack.
+   - Before `make aws-up`, set `suspend: true` under `spark-jobs:` in `helm/values/dev.yaml`. Do not commit it; `git checkout -- helm/values/dev.yaml` afterwards.
+   - Send steady load with the in-cluster load generator, using the ingestion service's own ECR image (the cluster admits only signed ECR images; `local/scripts/loadtest.sh` uses the local tag).
+   - Small files grow by about 12 a minute at 100 events/s. `IcebergSmallFilesHigh` fires after 30 minutes above 1,000; the agent investigates on AgentCore and posts a proposal to the Slack channel in `slack.env`.
+   - Read the diagnosis, then approve. ops-control starts a one-off compaction; the alert resolves within a few minutes. Stop the load generator.
+   - Query Prometheus through a port-forward (`kubectl --context lakehouse-dev -n monitoring port-forward svc/kps-prometheus 9090`): the API-server proxy hangs on EKS.
+
+   > **[Screenshot 27] Slack: the proposal, approved and carried out**
+   > File: `docs/lab/images/27-slack-approval-pt1.png`, `docs/lab/images/27-slack-approval-pt2.png`
+   > How: Slack in the browser, the ops channel; part 1 from the alert title to the root cause, part 2 from the evidence to `succeeded by`. Replace your Slack user id in the page text before capturing and crop out the sidebar with your avatar.
+   >
+   > ![Screenshot 27: Slack: the proposal, part 1](images/27-slack-approval-pt1.png)
+   >
+   > ![Screenshot 27: Slack: the proposal, part 2](images/27-slack-approval-pt2.png)
+   >
+   > **[Screenshot 28] Grafana: small files piling up, then compacted**
+   > File: `docs/lab/images/28-grafana-small-files.png`
+   > How: **Lakehouse / Tables**, panel **Small files (compaction candidates)** (View panel), from the start of the load to now, UTC.
+   >
+   > ![Screenshot 28: Grafana: small files piling up, then compacted](images/28-grafana-small-files.png)
+   >
+   > **[Screenshot 29] The incident end to end**
+   > File: `docs/lab/images/29-aws-compaction-fault.png`
+   > How: the investigation and proposal from `ops.investigations` and `ops.proposals` (through `deploy/ops-control`, as for Screenshot 26), the compaction job's `SUMMARY` line from its driver log, and the Athena count; rendered the same way as Screenshot 25.
+   >
+   > ![Screenshot 29: The incident end to end](images/29-aws-compaction-fault.png)
+
+9. **Tear down and check for leftovers:**
 
    ```bash
    make aws-down
@@ -556,3 +583,10 @@ Then `wsl --shutdown` and start Docker Desktop again. Leave enough for Windows i
 | **20** | `20-aws-athena-count.png`                    | 9        |
 | **21** | `21-argocd-eks-pt1.png`, `-pt2.png`          | 9        |
 | **22** | `22-aws-down-clean.png`                      | 9        |
+| **23** | `23-agentcore-runtime.png`                   | 9        |
+| **24** | `24-agentcore-gateway-target.png`            | 9        |
+| **25** | `25-aws-ai-test.png`                         | 9        |
+| **26** | `26-aws-ai-diagnosis.png`                    | 9        |
+| **27** | `27-slack-approval-pt1.png`, `-pt2.png`      | 9        |
+| **28** | `28-grafana-small-files.png`                 | 9        |
+| **29** | `29-aws-compaction-fault.png`                | 9        |

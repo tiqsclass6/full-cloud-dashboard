@@ -256,6 +256,51 @@ A single run, the first with Bedrock access to Claude: the base environment, the
 
 ### **Not verified here (Sixth run)**
 
-- **A real incident on EKS.** The end-to-end alert is the test's synthetic `KafkaBrokerDown`; no fault was injected and no proposal or Slack approval happened on AWS.
-- **The Gateway fix on AWS**: checked by a unit test only; the next run's Gateway metrics should show no `UserErrors`.
+- **A real incident on EKS.** The end-to-end alert is the test's synthetic `KafkaBrokerDown`; no fault was injected and no proposal or Slack approval happened on AWS. Done in the [**seventh run**](#seventh-run-2026-12-24-dev-a-real-fault-approved-in-slack).
+- **The Gateway fix on AWS**: checked by a unit test only; the next run's Gateway metrics should show no `UserErrors`. They did in the [**seventh run**](#seventh-run-2026-12-24-dev-a-real-fault-approved-in-slack).
 - **Langfuse on AWS**: it runs only on kind, so this run has no trace there; the investigation record in RDS is the trace.
+
+## **Seventh run (2026-12-24, dev, a real fault approved in Slack)**
+
+A single run, 21:00 to 02:49 UTC: the first fault injected on EKS, with the agent on AgentCore, a proposal approved in Slack and the action carried out by ops-control. The fault: the compaction schedules suspended (`spark-jobs.suspend: true`, a temporary change pushed to the cluster's Git only and never committed) and steady load, until small files piled up past the alert threshold.
+
+| **Step**                 | **Result**                                                                                                                    |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| **`terraform apply`**    | 165 resources in 16 min (the saved plan; same count as the last run)                                                          |
+| **`aws-up`**             | Failed after 2 h 21 min: `platform-dev` stayed `Progressing` (two problems below); finished by hand                           |
+| **`aws-agentcore`**      | Internal NLB, API key provider, Gateway target READY                                                                          |
+| **`aws-smoke`**          | Passed: brokers in 3 zones, RF=3, Flink RUNNING with IRSA, Athena 5,000 rows and 5,000 distinct                               |
+| **Runtime apply**        | `-var agentcore_runtime=true`: 1 added in 9 min 24 s; then `aws-values.sh` and `aws-gitops-push` (3 min)                      |
+| **`aws-ai-test`**        | All passed; the synthetic alert diagnosed on AgentCore (5 tool calls)                                                         |
+| **The fault**            | 100 events/s from 23:59; `IcebergSmallFilesHigh` pending at about 01:23, firing at 01:53                                      |
+| **Diagnosis and action** | Below and in [**ai-ops.md**](ai-ops.md#first-approved-action-on-aws-2026-12-25): compaction approved, alert resolved at 02:00 |
+| **`aws-down`**           | 24 min: 166 destroyed; leftover checks passed; `provider lakehouse-dev-mcp-token deleted` (a real one this time)              |
+
+| **Time (UTC)** | **Event**                                                                                                        |
+| -------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **01:53**      | `IcebergSmallFilesHigh` fired for `lakehouse.events` (over 1,000 small files for 30 minutes)                     |
+| **01:54**      | Diagnosed on AgentCore Runtime in 23.4 s: schedule suspended, never compacted; proposed `run_iceberg_compaction` |
+| **01:55:36**   | Approved in Slack; ops-control started `events-compaction-ops-22bccd8f`                                          |
+| **01:58:10**   | Compaction done: 1,420 small files rewritten into 2, 27 manifests into 1, no failures                            |
+| **02:00**      | Alert resolved (30 small files, all new commits since the compaction)                                            |
+
+Athena afterwards: 729,480 `load.test` rows and 729,480 distinct event ids, so compacting while Flink kept committing added no duplicates.
+
+### **What the run found here (Seventh run)**
+
+- **The first push to the new cluster's Gitea took 55 minutes** (21:30 to 22:25). The snapshot repository is shared with kind, so a new Gitea received all 81 snapshots of the whole working tree: 21.4 MiB packed (measured afterwards against a local bare repository), almost all of it `docs/` images that Argo CD never reads. That means the port-forward moved about 7 KB/s; its throughput itself was not measured. **Fixed:** `gitops-push.sh` now snapshots only `helm/` and `gitops/` and pushes one parentless commit of it: 174 KiB for the same push.
+- **Every load balancer failed with `bad certificate`.** The AWS Load Balancer Controller chart renders a new webhook CA on each render; Argo CD keeps the first Secret and the first `caBundle` (`ignoreDifferences`), but on this install they came from two different renders. The internal NLB for the MCP endpoint stayed pending for an hour, so `platform-dev` never became Healthy and `aws-up` timed out. Fixed by hand (the Secret's `ca.crt` copied into both webhook configurations, the controller pod deleted to end its backoff); the NLB got an address within a minute. **Fixed:** the bootstrap now compares them before waiting for the platform and does the same when they differ (tested with a stand-in `kubectl`, not on a cluster).
+- **The Prometheus API-server proxy hangs on EKS** (`kubectl get --raw .../services/kps-prometheus:9090/proxy/...`), unlike on kind: the EKS control plane does not reach pod IPs here. A port-forward works; no script uses the proxy on AWS.
+- **The agent investigated two startup alerts in the pod**, before the Runtime existed: `IcebergExporterDown` (the two tables the suspended schedules left empty) and `KafkaNoActiveController`. Investigations run in the pod until the Runtime ARN reaches the values (second apply, `aws-values.sh`, push).
+- **Grafana's `Table health` panel showed raw series on EKS** instead of one row per table: its queries kept every label (`pod`, `instance`, `endpoint`, ...) and Grafana's merge joins on all of them, so series that differ in any of them do not join. Which label differed was not checked before teardown. **Fixed:** the queries aggregate to `max by (table)`, like the panels below it; a promtool unit test with two series per table that differ in `pod` and `instance` returns one row per table. Not yet seen in Grafana.
+- **The Grafana admin account locked** after failed sign-ins (a saved kind password), and the correct password was refused until the lock expired.
+- **The schema registry ran its two replicas in us-east-1a and us-east-1c** with the disruption budget allowing one, as the zone spread from 2026-12-24 intends.
+- **The Argo CD application controller restarted twice** during the install; not investigated.
+
+### **Not verified here (Seventh run)**
+
+- **No events lost.** The load generator was stopped before it printed its count; 729,480 rows matches about 7,300 s at 100 events/s, but that is not a count.
+- **The Kafka ordering fix on a fresh install**: no `FailedMount` events and no restarts, but the check came over an hour after the install, when events had expired.
+- **The three fixes on a cluster**: the narrowed push (measured locally only), the webhook check (stand-in `kubectl` only) and the panel queries (promtool only) wait for the next run.
+
+Screenshots: [**27, 28, 29**](lab/RUNBOOK.md#part-9-the-aws-environment-optional-costs-money) (Part 9, step 8) in the runbook.

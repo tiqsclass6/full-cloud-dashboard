@@ -22,12 +22,11 @@ for chart in "${REPO_ROOT}"/helm/charts/*/; do
   (cd "${chart}" && helm dependency build >/dev/null) || { echo "helm dependency build failed in ${name}" >&2; exit 1; }
 done
 
-git add -A
-# Account-specific values are git-ignored here but must reach the cluster's Git.
-if is_kind; then
-  # The mirror is shared with EKS pushes: keep account-specific values out of the local Gitea.
-  git rm -r -q --cached --ignore-unmatch helm/values/generated 'gitops/operators/*/generated-*.yaml' >/dev/null
-else
+# Argo CD reads only helm/ and gitops/. The whole tree (docs images above all) made the first push to EKS take 55 minutes.
+git rm -r -q --cached --ignore-unmatch . >/dev/null
+git add -A -- helm gitops
+# Account-specific values are git-ignored here but must reach the cluster's Git (never the local Gitea: the mirror is shared).
+if ! is_kind; then
   git add -f "helm/values/generated/${GITOPS_ENV}.yaml" gitops/operators/*/"generated-${GITOPS_ENV}.yaml"
 fi
 if git diff --cached --quiet && git rev-parse -q --verify HEAD >/dev/null; then
@@ -43,6 +42,9 @@ for _ in $(seq 1 20); do
   curl -s -o /dev/null "http://localhost:3300/api/healthz" && break
   sleep 1
 done
-git push -q --force "http://${GITEA_USER}:$(gitea_password)@localhost:3300/${GITEA_REPO}.git" HEAD:main
-echo "GitOps: pushed to gitea ${GITEA_REPO} (main). Argo CD picks it up within about a minute;"
+# One parentless commit (dated like HEAD, so the same snapshot gives the same id): a new Gitea gets one tree, not the history.
+ROOT="$(GIT_AUTHOR_DATE="$(git log -1 --format=%aI)" GIT_COMMITTER_DATE="$(git log -1 --format=%cI)" \
+  git -c user.name="gitops-snapshot" -c user.email="gitops@lakehouse.local" commit-tree "HEAD^{tree}" -m "$(git log -1 --format=%s)")"
+git push -q --force "http://${GITEA_USER}:$(gitea_password)@localhost:3300/${GITEA_REPO}.git" "${ROOT}:refs/heads/main"
+echo "GitOps: pushed ${ROOT:0:7} to gitea ${GITEA_REPO} (main). Argo CD picks it up within about a minute;"
 echo "        to sync now: kubectl -n argocd annotate application ${GITOPS_APP} argocd.argoproj.io/refresh=hard --overwrite"

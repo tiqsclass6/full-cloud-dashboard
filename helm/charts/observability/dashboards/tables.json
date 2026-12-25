@@ -54,7 +54,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "iceberg_table_records",
+          "expr": "max by (table) (iceberg_table_records)",
           "format": "table",
           "instant": true,
           "legendFormat": "",
@@ -65,7 +65,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "iceberg_table_data_files",
+          "expr": "max by (table) (iceberg_table_data_files)",
           "format": "table",
           "instant": true,
           "legendFormat": "",
@@ -76,7 +76,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "iceberg_table_small_data_files",
+          "expr": "max by (table) (iceberg_table_small_data_files)",
           "format": "table",
           "instant": true,
           "legendFormat": "",
@@ -87,7 +87,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "iceberg_table_snapshots",
+          "expr": "max by (table) (iceberg_table_snapshots)",
           "format": "table",
           "instant": true,
           "legendFormat": "",
@@ -98,7 +98,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "time() - iceberg_table_last_commit_timestamp_seconds",
+          "expr": "time() - max by (table) (iceberg_table_last_commit_timestamp_seconds)",
           "format": "table",
           "instant": true,
           "legendFormat": "",
@@ -109,7 +109,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "time() - iceberg_table_last_compaction_timestamp_seconds",
+          "expr": "time() - max by (table) (iceberg_table_last_compaction_timestamp_seconds)",
           "format": "table",
           "instant": true,
           "legendFormat": "",

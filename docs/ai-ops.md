@@ -352,13 +352,34 @@ What went wrong:
 
 One run, with a synthetic alert on a healthy cluster: it shows the AWS path works with a real model and that the answer was grounded, not how the agent handles a real fault on EKS.
 
+## **First approved action on AWS (2026-12-25)**
+
+The seventh dev run ([**aws.md**](aws.md#seventh-run-2026-12-24-dev-a-real-fault-approved-in-slack)): a real fault on EKS, not a synthetic alert. The compaction schedules were suspended and steady load piled up small files until `IcebergSmallFilesHigh` fired at 01:53 UTC.
+
+| **Check**      | **Result**                                                                                                                                                       |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Outcome**    | `diagnosed`, `where: agentcore`, 23.4 s, 4 turns, `us.anthropic.claude-sonnet-4-6`                                                                               |
+| **Diagnosis**  | `iceberg_maintenance`, high confidence: 1,376 small files, never compacted, schedule suspended; Flink healthy                                                    |
+| **Tool calls** | 5 through the Gateway: `get_iceberg_table_health`, `search_runbooks`, `get_flink_job_status`, `get_recent_changes`, and one not cited (its record went with RDS) |
+| **Tokens**     | 22,517 in, 1,647 out, 10,521 cache read (Slack shows 33,038 in: input plus cache reads)                                                                          |
+| **Proposal**   | `run_iceberg_compaction`, `table=lakehouse.events`, parameter hash `99cf213aee9b`, citing the runbook                                                            |
+| **Approval**   | One approver in Slack (workspace with the `lakehouse-ops` channel) about a minute after the proposal; status `succeeded`                                         |
+| **Action**     | `events-compaction-ops-22bccd8f` (copied from the `events-compaction` schedule): 1,420 files into 2, 27 manifests into 1, 2 min 34 s                             |
+| **Afterwards** | Alert resolved at 02:00; Athena: 729,480 rows, 729,480 distinct event ids                                                                                        |
+
+- **The diagnosis was right**, including the cause that was injected (the suspended schedule), and it suggested re-enabling the schedule as a follow-up.
+- **One weak spot:** `get_recent_changes` found no schedule change, because the schedule was suspended from the first deploy, not changed later. The agent still named the suspension, from the table's compaction age and the runbook.
+- **The Gateway's own metrics for the run** show 4 sessions (`initialize`), 4 `tools/list` and 12 `tools/call`, no `server/discover` and no `UserErrors`: the client change from 2026-12-24 works on AWS.
+
+Screenshots 27-29 in the runbook (Part 9, step 8). One run, one fault type, one approver.
+
 ## **Not verified**
 
 - **The agent beyond one alert.** Five live runs of `IcebergCompactionOverdue` on kind (the fifth on 2026-12-24, approved in Slack and executed), and eval runs of the recorded scenarios: the gate passed once with three scenarios ([**Eval runs**](#eval-runs-2026-11-25-the-gate-passed-on-the-sixth-run)) and with all six at 15/18 and 17/18 ([**Six scenarios**](#six-scenarios-2026-12-10-the-gate-passed)) and 17/18 with the recaptured `resolved-staleness` ([**recaptured**](#resolved-staleness-recaptured-2026-12-24)); one live investigation ended without a diagnosis ([**Live staleness investigation**](#live-staleness-investigation-2026-11-25)).
 - **The refusal fallback.** Opus 5.5 is not available to the account (403 "not available for this account"), so a refusal ends without a diagnosis.
-- **The agent on a real fault on AWS.** One live run on AgentCore, with the test's synthetic alert on a healthy cluster ([**above**](#first-live-diagnosis-on-aws-2026-12-24)); no injected fault, proposal or Slack approval on EKS yet.
+- **The agent on other faults on AWS.** One injected fault on EKS (compaction falling behind), diagnosed, approved in Slack and carried out ([**above**](#first-approved-action-on-aws-2026-12-25)); no other fault type, no rejected or expired proposal, and no `restart_pod` or `restart_flink_job` on AWS.
 - **Whether the role is limited to the two models.** Only Sonnet 4.6 is available to the account, so a call to another model fails on the agreement before IAM would matter.
 - **Which statement of the tightened AgentCore and Hermes policies (2026-11-14) each call needed.** The 2026-12-24 run used them with no AccessDenied: Gateway target READY, `tools/list` through the Gateway, the Runtime selftest and its model calls, the Runtime's log group, and Hermes' tool list ([**aws.md**](aws.md#sixth-run-2026-12-24-dev-the-ops-agent-live-on-agentcore)). The Gateway's `kms:ViaService` condition was removed on 2026-11-24: AgentCore calls KMS itself with the role, so the condition never matched ([**aws.md**](aws.md#fourth-run-2026-11-24-dev-data-integrity-on-eks)).
 - **The kind role's policy had drifted from the code.** The 2026-11-02 model switch to Sonnet 4.6 was never applied to `terraform/bootstrap`, so until 2026-11-14 the role allowed Sonnet 5.5 instead of the model the agent uses. Applied on 2026-11-14 (one policy updated in place; a re-plan shows no changes). With model access blocked, no call has used it yet.
-- **Slack beyond one approver on kind.** A click by someone not on the approver list, two-person approval, a proposal expiring in Slack, Slack's periodic reconnects over hours, and Slack on AWS (`aws-ai-secrets.sh` creates the same Secret from `local/secrets/slack.env`) are covered by unit tests or not at all. The diagnosis text in the messages came from synthetic investigations, not the model.
+- **Slack beyond one approver on kind.** A click by someone not on the approver list, two-person approval, a proposal expiring in Slack, Slack's periodic reconnects over hours, are covered by unit tests or not at all. Slack on AWS worked once ([**above**](#first-approved-action-on-aws-2026-12-25)). The diagnosis text in the messages came from synthetic investigations, not the model.
 - **Langfuse on AWS.** It runs on kind only; on AWS the agent runs untraced.

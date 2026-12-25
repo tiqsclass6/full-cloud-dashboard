@@ -50,7 +50,7 @@ A company may want to stream app or device events into a data lake that analysts
 
 ![Platform architecture](docs/diagrams/architecture.png)
 
-> **Status (2026-12-24): all ten phases built.** The lab was run with the screenshots below: Parts 1-8 of the [**runbook**](docs/lab/RUNBOOK.md) on the local kind cluster, and Part 9 on AWS. The AWS environment was applied, verified and torn down in recorded runs from 2026-10-29 to 2026-12-24 ([**aws.md**](docs/aws.md), [**SECURITY.md**](SECURITY.md), [**ai-ops.md**](docs/ai-ops.md)); the latest teardown passed its leftover check on 2026-12-24, and no AWS environment exists now. Amazon Bedrock access to Claude Sonnet 4.6 came on 2026-11-25: the agent has diagnosed live alerts on kind, a compaction it proposed was approved in Slack and ran, the eval suite of six recorded incidents passes its gate, and on 2026-12-24 the agent produced its first live diagnosis on EKS through AgentCore ([**details**](docs/ai-ops.md#first-live-diagnosis-on-aws-2026-12-24)). **Still open:** a real fault, proposal and approval on EKS ([**not verified**](docs/ai-ops.md#not-verified)).
+> **Status (2026-12-25): all ten phases built.** The lab was run with the screenshots below: Parts 1-8 of the [**runbook**](docs/lab/RUNBOOK.md) on the local kind cluster, and Part 9 on AWS. The AWS environment was applied, verified and torn down in recorded runs from 2026-10-29 to 2026-12-25 ([**aws.md**](docs/aws.md), [**SECURITY.md**](SECURITY.md), [**ai-ops.md**](docs/ai-ops.md)); the latest teardown passed its leftover check on 2026-12-25, and no AWS environment exists now. Amazon Bedrock access to Claude Sonnet 4.6 came on 2026-11-25: the agent has diagnosed live alerts on kind, a compaction it proposed was approved in Slack and ran, the eval suite of six recorded incidents passes its gate, and on EKS a real fault (compaction falling behind) was diagnosed on AgentCore, its fix approved in Slack and carried out, and the alert resolved ([**details**](docs/ai-ops.md#first-approved-action-on-aws-2026-12-25)). **Still open:** other fault types on EKS, and the rest of the [**not verified**](docs/ai-ops.md#not-verified) list.
 
 ### **Results**
 
@@ -66,7 +66,7 @@ Numbers from recorded runs. Each was run once unless stated; the linked pages sa
 | **AWS end to end**           | 5,000 events through ingestion, Kafka, Flink and Iceberg on S3/Glue: **Athena counted 5,000 rows, 5,000 distinct**                                                                                                              | [**aws.md**](docs/aws.md)                           |
 | **Security on EKS**          | Kafka mTLS and ACLs 10/10, network policies 9/9, admission 15/15; signed image admitted, unsigned refused                                                                                                                       | [**SECURITY.md**](SECURITY.md)                      |
 | **Observability**            | 31 alerts with runbooks and promtool unit tests; 57 of 57 dashboard queries return data; an alert fired, its runbook fixed it, it resolved                                                                                      | [**observability.md**](docs/observability.md)       |
-| **Agentic ops (guardrails)** | 37 of 37 guardrail checks; 13 MCP tools reached through Amazon Bedrock AgentCore Gateway inside the VPC (1.38 s per call from the Runtime); a live diagnosis on AgentCore in 21.9 s                                             | [**ai-ops.md**](docs/ai-ops.md)                     |
+| **Agentic ops (guardrails)** | 37 of 37 guardrail checks; 13 MCP tools reached through Amazon Bedrock AgentCore Gateway inside the VPC (1.38 s per call from the Runtime); a real fault on EKS diagnosed, approved in Slack and fixed                          | [**ai-ops.md**](docs/ai-ops.md)                     |
 | **Teardown**                 | `aws-down` releases every volume and load balancer before `terraform destroy`, then checks for leftovers                                                                                                                        | [**aws.md**](docs/aws.md)                           |
 
 ### **How it works**
@@ -463,6 +463,20 @@ Screenshot 18 (a Langfuse trace) needs Bedrock model access and was skipped; 20-
 ### **26. The first live diagnosis on EKS (2026-12-24): Claude Sonnet 4.6, 21.9 s, 5 tool calls, action `none`**
 
 ![The diagnosis in RDS](docs/lab/images/26-aws-ai-diagnosis.png)
+
+### **27. A real fault on EKS (2026-12-25): the agent's proposal in Slack, approved and carried out**
+
+![Slack proposal, part 1](docs/lab/images/27-slack-approval-pt1.png)
+
+![Slack proposal, part 2](docs/lab/images/27-slack-approval-pt2.png)
+
+### **28. Small files piling up with compaction suspended, then compacted after the approval**
+
+![Grafana small files](docs/lab/images/28-grafana-small-files.png)
+
+### **29. The incident end to end: alert, diagnosis on AgentCore, approval, compaction, resolved**
+
+![The incident end to end](docs/lab/images/29-aws-compaction-fault.png)
 
 ---
 

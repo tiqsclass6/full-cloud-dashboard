@@ -231,10 +231,12 @@ def kafka(L, P):
 
 def tables(L, P):
     P.append(L.row("Iceberg tables"))
+    # Aggregate to the table label: merge joins on every label, and on EKS the raw series did not join into one row.
     P.append(L.place(table("Table health", [
-        ("iceberg_table_records", ""), ("iceberg_table_data_files", ""), ("iceberg_table_small_data_files", ""),
-        ("iceberg_table_snapshots", ""), ("time() - iceberg_table_last_commit_timestamp_seconds", ""),
-        ("time() - iceberg_table_last_compaction_timestamp_seconds", "")],
+        ("max by (table) (iceberg_table_records)", ""), ("max by (table) (iceberg_table_data_files)", ""),
+        ("max by (table) (iceberg_table_small_data_files)", ""), ("max by (table) (iceberg_table_snapshots)", ""),
+        ("time() - max by (table) (iceberg_table_last_commit_timestamp_seconds)", ""),
+        ("time() - max by (table) (iceberg_table_last_compaction_timestamp_seconds)", "")],
         {"table": "Table", "Value #A": "Rows", "Value #B": "Data files", "Value #C": "Small files",
          "Value #D": "Snapshots", "Value #E": "Last commit (s ago)", "Value #F": "Last compaction (s ago)"}), 24, 7))
     P.append(L.place(timeseries("Small files (compaction candidates)", [

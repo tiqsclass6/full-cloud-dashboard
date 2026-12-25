@@ -19,7 +19,7 @@ Both ApplicationSets select clusters labelled `lakehouse.io/managed=true` and us
 | **`operators/<operator>/`** | Values per environment group (`local.yaml`, `aws.yaml`) for the upstream operator charts                                                                    |
 
 ## **Where Argo CD pulls from**
-On the local cluster the source is an **in-cluster Gitea** (`http://gitea-http.gitops.svc.cluster.local:3000/lakehouse/platform.git`). `make gitops-push` commits a snapshot of the working tree into a separate Git directory (`.gitops-mirror/`, git-ignored) and pushes it there. `.gitignore` is honoured, and the project's own repository (history, index, branches) is never touched. On AWS the source becomes a GitHub repository; only the URL changes.
+On the local cluster the source is an **in-cluster Gitea** (`http://gitea-http.gitops.svc.cluster.local:3000/lakehouse/platform.git`). `make gitops-push` commits a snapshot of `helm/` and `gitops/` from the working tree (the only folders Argo CD reads) into a separate Git directory (`.gitops-mirror/`, git-ignored) and force-pushes it there as one parentless commit, so a new Gitea receives one small tree, not the snapshot history. `.gitignore` is honoured, and the project's own repository (history, index, branches) is never touched. On AWS the source becomes a GitHub repository; only the URL changes.
 
 ## **Day-to-day**
 ```bash

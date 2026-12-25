@@ -29,7 +29,7 @@ Client mistakes (invalid, malformed or oversized requests) do not spend the erro
 
 ## **Alerts**
 
-31 alerts in six groups (`helm/charts/observability/rules`), each with a runbook:
+35 alerts in seven groups (`helm/charts/observability/rules`), each with a runbook:
 
 | **Group**               | **Alerts**                                                                                                                                                                        | **Runbook**                                                                        |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -39,6 +39,7 @@ Client mistakes (invalid, malformed or oversized requests) do not spend the erro
 | **Integrity**           | LakehouseRecordsMissing, LakehouseRecordsDuplicated, LakehouseReconciliationStale ([**results**](integrity/README.md))                                                            | [**lakehouse.md**](runbooks/lakehouse.md)                                          |
 | **Ops agent**           | OpsAgentComponentDown, OpsAgentInvestigationsFailing, OpsAgentAlertsDropped, OpsControlActionFailed                                                                               | [**ai-ops.md**](runbooks/ai-ops.md)                                                |
 | **Tables and platform** | IcebergExporterDown, IcebergSmallFilesHigh, IcebergCompactionOverdue, IcebergSnapshotsAccumulating, SparkJobFailed, ArgoCDAppOutOfSync, ArgoCDAppDegraded, ExternalSecretNotReady | [**lakehouse.md**](runbooks/lakehouse.md), [**platform.md**](runbooks/platform.md) |
+| **Postgres (local)**    | PostgresPrimaryUnavailable, PostgresReplicaNotStreaming, PostgresReplicationLagging, PostgresConnectionsHigh                                                                      | [**postgres.md**](runbooks/postgres.md)                                            |
 
 Alertmanager sends alerts to the ops agent ([**ai-ops.md**](ai-ops.md)), except its own alerts (label `ops_agent: skip`). A direct route to people (pager, email) is not configured.
 

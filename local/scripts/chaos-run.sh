@@ -125,8 +125,9 @@ if [ "${EXP}" = zone-outage ]; then
   else
     echo "  note: the busy TaskManager is not on ${TARGET_NODE}"
   fi
-  # The local data layer (Postgres primary, catalog) is recorded too: its loss stalls Iceberg commits.
-  for sel in "cnpg.io/cluster=postgres,cnpg.io/instanceRole=primary:the Postgres primary" "app=iceberg-rest:an Iceberg REST replica"; do
+  # The local data layer (Postgres primary, catalog, S3) is recorded too: its loss stalls Iceberg commits.
+  for sel in "cnpg.io/cluster=postgres,cnpg.io/instanceRole=primary:the Postgres primary" "app=iceberg-rest:an Iceberg REST replica" \
+    "app=seaweedfs-volume:a SeaweedFS volume server" "app=seaweedfs-filer:a SeaweedFS filer" "app=seaweedfs-master:a SeaweedFS master"; do
     on="$(kc -n data get pods -l "${sel%%:*}" -o jsonpath='{range .items[*]}{.spec.nodeName}{"\n"}{end}' 2>/dev/null | grep -cx "${TARGET_NODE}" || true)"
     if [ "${on:-0}" -gt 0 ]; then
       NOTE="${NOTE:+${NOTE}; }the paused node ran ${sel#*:}"; echo "  note: ${TARGET_NODE} runs ${sel#*:}"

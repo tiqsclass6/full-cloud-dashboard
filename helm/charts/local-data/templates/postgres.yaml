@@ -26,12 +26,6 @@ spec:
       owner: {{ $owner }}
       secret:
         name: postgres-app
-      postInitSQL:
-        {{- range $pg.databases }}
-        {{- if ne . "platform" }}
-        - CREATE DATABASE {{ . }} OWNER {{ $owner }};
-        {{- end }}
-        {{- end }}
   storage:
     size: {{ $pg.storage }}
   resources:
@@ -46,6 +40,26 @@ spec:
           serviceTemplate:
             metadata:
               name: postgres
+{{- range $pg.databases }}
+{{- if ne . "platform" }}
+---
+# Declared rather than created at bootstrap, so one added later also appears on a running cluster. Kept on delete.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: postgres-{{ . }}
+  namespace: {{ $.Values.namespace }}
+  labels:
+    {{- include "lakehouse.labels" $ctx | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  name: {{ . }}
+  owner: {{ $owner }}
+  cluster:
+    name: postgres
+{{- end }}
+{{- end }}
 ---
 # The instance managers watch their Cluster through the Kubernetes API; the operator reaches them on 8000 and 5432.
 apiVersion: networking.k8s.io/v1

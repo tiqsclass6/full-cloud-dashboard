@@ -4,16 +4,16 @@ The whole platform as Helm charts, deployed by Argo CD ([**gitops/**](../gitops/
 
 ## **Charts**
 
-| **Chart**               | **What it deploys**                                                                                                                       | **Namespace**         |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
-| **`lakehouse-lib`**     | Library only: labels, image references, security contexts, S3 and Iceberg env vars                                                        | n/a                   |
-| **`ingestion-service`** | Deployment, Service, ServiceMonitor, PodDisruptionBudget, optional HPA                                                                    | `apps`                |
-| **`flink-jobs`**        | The Kafka-to-Iceberg `FlinkDeployment`                                                                                                    | `apps`                |
-| **`spark-jobs`**        | One `ScheduledSparkApplication` per entry in `schedules`                                                                                  | `apps`                |
-| **`kafka-cluster`**     | Strimzi `Kafka`, `KafkaNodePool`s, `KafkaTopic`s, PodMonitors                                                                             | `kafka`, `monitoring` |
-| **`schema-registry`**   | Apicurio Registry (Deployment, Service)                                                                                                   | `data`                |
-| **`local-data`**        | Local stand-ins for AWS services: Postgres (a CloudNativePG cluster), SeaweedFS (S3), Iceberg REST catalog, toolbox; never enabled on AWS | `data`, `apps`        |
-| **`platform`**          | Umbrella: the namespaces plus all of the above, each behind `<chart>.enabled`                                                             | all                   |
+| **Chart**               | **What it deploys**                                                                                                                                                | **Namespace**         |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
+| **`lakehouse-lib`**     | Library only: labels, image references, security contexts, S3 and Iceberg env vars                                                                                 | n/a                   |
+| **`ingestion-service`** | Deployment, Service, ServiceMonitor, PodDisruptionBudget, optional HPA                                                                                             | `apps`                |
+| **`flink-jobs`**        | The Kafka-to-Iceberg `FlinkDeployment`                                                                                                                             | `apps`                |
+| **`spark-jobs`**        | One `ScheduledSparkApplication` per entry in `schedules`                                                                                                           | `apps`                |
+| **`kafka-cluster`**     | Strimzi `Kafka`, `KafkaNodePool`s, `KafkaTopic`s, PodMonitors                                                                                                      | `kafka`, `monitoring` |
+| **`schema-registry`**   | Apicurio Registry (Deployment, Service)                                                                                                                            | `data`                |
+| **`local-data`**        | Local stand-ins for AWS services: Postgres (a CloudNativePG cluster), SeaweedFS (S3, replicated across zones), Iceberg REST catalog, toolbox; never enabled on AWS | `data`, `apps`        |
+| **`platform`**          | Umbrella: the namespaces plus all of the above, each behind `<chart>.enabled`                                                                                      | all                   |
 
 ## **Environments and value layering**
 

@@ -14,7 +14,7 @@ On AWS these are managed services (RDS, Glue, S3) and are not affected.
 3. **Clients do not change.** CloudNativePG manages an extra Service named `postgres` that selects the current primary, so `postgres.data.svc:5432` keeps working, and the instances carry the `app: postgres` label the network policies select on.
 4. **The Iceberg REST catalog runs two replicas** with a zone spread and a disruption budget. It holds no state; its catalog is in Postgres.
 5. **The existing data was moved with `pg_dump` and `psql`,** not with CloudNativePG's import, so the chart only describes a fresh install. The move ran with the Flink job suspended, and each table was compared afterwards.
-6. **SeaweedFS stays a single replica for now.** Replicating it needs three masters, a volume server per zone and filers on a shared store: a separate change.
+6. **SeaweedFS stays a single replica for now.** Replicating it needs three masters, a volume server per zone and filers on a shared store: a separate change, made in [**ADR 0016**](0016-replicated-local-seaweedfs.md).
 7. **Clients of the data layer get timeouts.** A failed node does not refuse connections, so a client without a timeout waits until the node returns, failover or not. Flink's REST catalog client (5 s connect, 60 s socket) and the catalog's and registry's JDBC URLs (`connectTimeout=5&socketTimeout=30&tcpKeepAlive=true`) have them now. The zone-outage runs found this: without them the longest checkpoint gaps were 405 s and 375 s, with them 120 s ([**chaos results**](../chaos/README.md#the-zone-outage-with-the-postgres-primary-2026-12-25)).
 
 ## **Consequences**

@@ -1,62 +1,51 @@
 {
   "experiment": "zone-outage",
-  "run_at": "2026-12-25T05:52:39Z",
-  "fault_seconds": 372,
-  "events_sent": 64900,
-  "retried_batches": 1,
+  "run_at": "2026-12-25T07:32:11Z",
+  "fault_seconds": 370,
+  "events_sent": 63600,
+  "retried_batches": 2,
   "replies_discarded": 0,
   "ingestion_pods_replaced": 0,
-  "duplicates_dropped_by_flink": -50,
-  "recovery_seconds": 224,
-  "max_consumer_lag": 9450,
-  "max_checkpoint_ms": 1452,
-  "max_checkpoint_gap_seconds": 120,
+  "duplicates_dropped_by_flink": 100,
+  "recovery_seconds": 195,
+  "max_consumer_lag": 6450,
+  "max_checkpoint_ms": 1497,
+  "max_checkpoint_gap_seconds": 110,
   "alerts_fired": [
     {
-      "alert": "LakehouseReconciliationStale",
-      "seconds_after_fault_start": 1
-    },
-    {
       "alert": "OpsAgentInvestigationsFailing",
-      "seconds_after_fault_start": 1
-    },
-    {
-      "alert": "IcebergCompactionOverdue",
-      "seconds_after_fault_start": 1
+      "seconds_after_fault_start": 0
     },
     {
       "alert": "OpsAgentAlertsDropped",
-      "seconds_after_fault_start": 1
+      "seconds_after_fault_start": 0
     },
     {
       "alert": "FlinkCheckpointFailures",
-      "seconds_after_fault_start": 97
-    },
-    {
-      "alert": "FlinkJobRestarting",
-      "seconds_after_fault_start": 162
+      "seconds_after_fault_start": 0
     },
     {
       "alert": "KafkaBrokerDown",
-      "seconds_after_fault_start": 194
+      "seconds_after_fault_start": 177
     },
     {
       "alert": "KafkaUnderReplicatedPartitions",
-      "seconds_after_fault_start": 372
+      "seconds_after_fault_start": 353
     }
   ],
   "expected_alerts": [
     "KafkaBrokerDown"
   ],
   "forbidden_alerts": [
-    "FlinkJobNotRunning"
+    "FlinkJobNotRunning",
+    "FlinkCheckpointsStalled"
   ],
   "iceberg": {
-    "expected": 64900,
-    "found": 64900,
+    "expected": 63600,
+    "found": 63600,
     "missing": 0,
     "duplicates": 0
   },
-  "note": "the paused node ran the Postgres primary",
+  "note": "the paused node ran the leading Flink JobManager; the standby on lakehouse-worker2 had to take over; the paused node ran the busy TaskManager (a spare ran on lakehouse-worker); the paused node ran a SeaweedFS volume server; the paused node ran a SeaweedFS filer; the paused node ran a SeaweedFS master",
   "passed": true
 }

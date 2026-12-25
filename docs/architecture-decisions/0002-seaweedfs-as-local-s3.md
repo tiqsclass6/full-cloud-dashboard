@@ -1,6 +1,6 @@
 # **ADR 0002: SeaweedFS as the local S3-compatible store**
 
-- Status: accepted
+- Status: accepted; the single-node mode is superseded by [**ADR 0016**](0016-replicated-local-seaweedfs.md)
 - Date: 2026-10-28
 
 ## **Context**

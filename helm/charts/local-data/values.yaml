@@ -17,21 +17,38 @@ postgres:
   # Run by CloudNativePG (gitops/argocd/cloudnative-pg.yaml): a primary and a replica, never in the same zone.
   instances: 2
   image: {repository: ghcr.io/cloudnative-pg/postgresql, tag: "17.12-202612070809-minimal-trixie", external: true}
-  databases: [iceberg, apicurio, platform, langfuse]
+  databases: [iceberg, apicurio, platform, langfuse, seaweedfs]
   storage: 2Gi
   resources:
     requests: {cpu: 100m, memory: 256Mi}
     limits: {memory: 512Mi}
 
 seaweedfs:
-  image: {repository: chrislusf/seaweedfs, tag: "4.30", external: true}
-  storage: 5Gi
-  # Deleted objects free space only when SeaweedFS vacuums; 40 volumes were exhausted once (docs/spark-iceberg.md).
-  maxVolumes: 200
+  image: {repository: chrislusf/seaweedfs, tag: "4.57", external: true}
+  # Two copies of every object, on volume servers in different zones; writes need both, reads either.
+  replication: "010"
   volumeSizeLimitMB: 256
-  resources:
-    requests: {cpu: 100m, memory: 1Gi}
-    limits: {memory: 3Gi}
+  master:
+    replicas: 3
+    storage: 1Gi
+    resources:
+      requests: {cpu: 50m, memory: 64Mi}
+      limits: {memory: 256Mi}
+  volume:
+    # One per zone: with two, losing either would leave every volume read-only.
+    replicas: 3
+    storage: 5Gi
+    # Deleted objects free space only when SeaweedFS vacuums; 40 volumes were exhausted once (docs/spark-iceberg.md).
+    maxVolumes: 200
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {memory: 1Gi}
+  filer:
+    replicas: 2
+    postgresConnections: 10
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {memory: 1Gi}
   buckets: [warehouse, checkpoints, spark-events, langfuse]
 
 icebergRest:

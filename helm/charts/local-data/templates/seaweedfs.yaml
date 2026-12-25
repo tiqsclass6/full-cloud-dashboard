@@ -1,75 +1,88 @@
-{{- $ctx := dict "root" $ "name" "seaweedfs" -}}
 {{- $sw := .Values.seaweedfs -}}
+{{- $ns := .Values.namespace -}}
+{{- $image := include "lakehouse.image" (dict "root" $ "image" $sw.image) -}}
+{{- $masters := list -}}
+{{- range $i := until (int $sw.master.replicas) }}
+{{- $masters = append $masters (printf "seaweedfs-master-%d.seaweedfs-master.%s.svc:9333" $i $ns) -}}
+{{- end -}}
+{{- $masterList := join "," $masters -}}
+# SeaweedFS across the three zones (ADR 0016): three masters (Raft), one volume server per zone keeping two copies of
+# every object in different zones, and two filers serving S3, with their metadata in Postgres. Clients use s3:8333.
+{{- range $c := list (dict "name" "seaweedfs-master" "http" 9333 "grpc" 19333) (dict "name" "seaweedfs-volume" "http" 8080 "grpc" 18080) }}
+---
 apiVersion: v1
 kind: Service
 metadata:
-  name: s3
-  namespace: {{ .Values.namespace }}
+  name: {{ $c.name }}
+  namespace: {{ $ns }}
   labels:
-    {{- include "lakehouse.labels" $ctx | nindent 4 }}
+    {{- include "lakehouse.labels" (dict "root" $ "name" $c.name) | nindent 4 }}
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
 spec:
+  clusterIP: None
+  # Peers address each other by pod name, before any of them is ready.
+  publishNotReadyAddresses: true
   selector:
-    {{- include "lakehouse.selectorLabels" $ctx | nindent 4 }}
+    {{- include "lakehouse.selectorLabels" (dict "root" $ "name" $c.name) | nindent 4 }}
   ports:
-    - name: s3
-      port: 8333
+    - {name: http, port: {{ $c.http }}}
+    - {name: grpc, port: {{ $c.grpc }}}
+{{- end }}
 ---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: seaweedfs
-  namespace: {{ .Values.namespace }}
+  name: seaweedfs-master
+  namespace: {{ $ns }}
   labels:
-    {{- include "lakehouse.labels" $ctx | nindent 4 }}
+    {{- include "lakehouse.labels" (dict "root" $ "name" "seaweedfs-master") | nindent 4 }}
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
 spec:
-  serviceName: seaweedfs
-  replicas: 1
+  serviceName: seaweedfs-master
+  replicas: {{ $sw.master.replicas }}
+  # Raft needs its peers up to elect a leader, so they start together.
+  podManagementPolicy: Parallel
   selector:
     matchLabels:
-      {{- include "lakehouse.selectorLabels" $ctx | nindent 6 }}
+      {{- include "lakehouse.selectorLabels" (dict "root" $ "name" "seaweedfs-master") | nindent 6 }}
   template:
     metadata:
       labels:
-        {{- include "lakehouse.labels" $ctx | nindent 8 }}
+        {{- include "lakehouse.labels" (dict "root" $ "name" "seaweedfs-master") | nindent 8 }}
     spec:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: topology.kubernetes.io/zone
+              labelSelector:
+                matchLabels:
+                  {{- include "lakehouse.selectorLabels" (dict "root" $ "name" "seaweedfs-master") | nindent 18 }}
       containers:
-        - name: seaweedfs
-          image: {{ include "lakehouse.image" (dict "root" $ "image" $sw.image) }}
+        - name: master
+          image: {{ $image }}
           args:
-            - server
-            - -dir=/data
-            - -s3
-            - -s3.port=8333
-            - -s3.config=/etc/seaweedfs/s3.json
-            - -master.volumeSizeLimitMB={{ $sw.volumeSizeLimitMB }}
-            - -volume.max={{ $sw.maxVolumes }}
+            - master
+            - -port=9333
+            - -ip=$(POD_NAME).seaweedfs-master.{{ $ns }}.svc
+            - -ip.bind=0.0.0.0
+            - -peers={{ $masterList }}
+            - -defaultReplication={{ $sw.replication }}
+            - -volumeSizeLimitMB={{ $sw.volumeSizeLimitMB }}
+          env:
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
           ports:
-            - name: s3
-              containerPort: 8333
+            - {name: http, containerPort: 9333}
+            - {name: grpc, containerPort: 19333}
           readinessProbe:
-            tcpSocket:
-              port: 8333
-            initialDelaySeconds: 10
+            httpGet: {path: /cluster/status, port: 9333}
             periodSeconds: 5
           resources:
-            {{- toYaml $sw.resources | nindent 12 }}
+            {{- toYaml $sw.master.resources | nindent 12 }}
           volumeMounts:
-            - name: data
-              mountPath: /data
-            - name: s3-config
-              mountPath: /etc/seaweedfs
-              readOnly: true
-      volumes:
-        - name: s3-config
-          secret:
-            secretName: s3-credentials
-            items:
-              - key: s3.json
-                path: s3.json
+            - {name: data, mountPath: /data}
   volumeClaimTemplates:
     - metadata:
         name: data
@@ -77,16 +90,191 @@ spec:
         accessModes: ["ReadWriteOnce"]
         resources:
           requests:
-            storage: {{ $sw.storage }}
+            storage: {{ $sw.master.storage }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: seaweedfs-volume
+  namespace: {{ $ns }}
+  labels:
+    {{- include "lakehouse.labels" (dict "root" $ "name" "seaweedfs-volume") | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  serviceName: seaweedfs-volume
+  replicas: {{ $sw.volume.replicas }}
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      {{- include "lakehouse.selectorLabels" (dict "root" $ "name" "seaweedfs-volume") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "lakehouse.labels" (dict "root" $ "name" "seaweedfs-volume") | nindent 8 }}
+    spec:
+      # One per zone, so each volume server is its own rack and "a copy on another rack" means another zone.
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: topology.kubernetes.io/zone
+              labelSelector:
+                matchLabels:
+                  {{- include "lakehouse.selectorLabels" (dict "root" $ "name" "seaweedfs-volume") | nindent 18 }}
+      containers:
+        - name: volume
+          image: {{ $image }}
+          args:
+            - volume
+            - -port=8080
+            - -ip=$(POD_NAME).seaweedfs-volume.{{ $ns }}.svc
+            - -ip.bind=0.0.0.0
+            - -master={{ $masterList }}
+            - -dataCenter=local
+            - -rack=$(POD_NAME)
+            - -max={{ $sw.volume.maxVolumes }}
+          env:
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: grpc, containerPort: 18080}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 5
+          resources:
+            {{- toYaml $sw.volume.resources | nindent 12 }}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: {{ $sw.volume.storage }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: s3
+  namespace: {{ $ns }}
+  labels:
+    {{- include "lakehouse.labels" (dict "root" $ "name" "seaweedfs-filer") | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  selector:
+    {{- include "lakehouse.selectorLabels" (dict "root" $ "name" "seaweedfs-filer") | nindent 4 }}
+  ports:
+    - name: s3
+      port: 8333
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: seaweedfs-filer
+  namespace: {{ $ns }}
+  labels:
+    {{- include "lakehouse.labels" (dict "root" $ "name" "seaweedfs-filer") | nindent 4 }}
+  annotations:
+    # After Postgres (-3), where it keeps its metadata.
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  replicas: {{ $sw.filer.replicas }}
+  selector:
+    matchLabels:
+      {{- include "lakehouse.selectorLabels" (dict "root" $ "name" "seaweedfs-filer") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "lakehouse.labels" (dict "root" $ "name" "seaweedfs-filer") | nindent 8 }}
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "lakehouse.selectorLabels" (dict "root" $ "name" "seaweedfs-filer") | nindent 14 }}
+      containers:
+        - name: filer
+          image: {{ $image }}
+          args:
+            - filer
+            - -port=8888
+            - -ip=$(POD_IP)
+            - -ip.bind=0.0.0.0
+            - -master={{ $masterList }}
+            - -defaultReplicaPlacement={{ $sw.replication }}
+            - -s3
+            - -s3.port=8333
+            - -s3.config=/etc/seaweedfs/s3.json
+            # Listeners this setup does not use (the catalog is iceberg-rest).
+            - -s3.port.iceberg=0
+            - -s3.port.lance=0
+          env:
+            - name: POD_IP
+              valueFrom: {fieldRef: {fieldPath: status.podIP}}
+            # One store only: the filer exits if two are enabled.
+            - {name: WEED_LEVELDB2_ENABLED, value: "false"}
+            - {name: WEED_POSTGRES2_ENABLED, value: "true"}
+            - {name: WEED_POSTGRES2_HOSTNAME, value: postgres.{{ $ns }}.svc}
+            - {name: WEED_POSTGRES2_PORT, value: "5432"}
+            - {name: WEED_POSTGRES2_DATABASE, value: seaweedfs}
+            - {name: WEED_POSTGRES2_SSLMODE, value: disable}
+            - {name: WEED_POSTGRES2_CONNECTION_MAX_OPEN, value: {{ $sw.filer.postgresConnections | quote }}}
+            - {name: WEED_POSTGRES2_CONNECTION_MAX_IDLE, value: {{ $sw.filer.postgresConnections | quote }}}
+            - name: WEED_POSTGRES2_USERNAME
+              valueFrom: {secretKeyRef: {name: postgres-credentials, key: POSTGRES_USER}}
+            - name: WEED_POSTGRES2_PASSWORD
+              valueFrom: {secretKeyRef: {name: postgres-credentials, key: POSTGRES_PASSWORD}}
+          ports:
+            - {name: s3, containerPort: 8333}
+            - {name: http, containerPort: 8888}
+            - {name: grpc, containerPort: 18888}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8333}
+            periodSeconds: 5
+          resources:
+            {{- toYaml $sw.filer.resources | nindent 12 }}
+          volumeMounts:
+            - {name: s3-config, mountPath: /etc/seaweedfs, readOnly: true}
+            - {name: work, mountPath: /data}
+      volumes:
+        - name: s3-config
+          secret:
+            secretName: s3-credentials
+            items:
+              - {key: s3.json, path: s3.json}
+        - name: work
+          emptyDir: {}
+{{- range $c := list (dict "name" "seaweedfs-master" "min" 2) (dict "name" "seaweedfs-volume" "min" 2) (dict "name" "seaweedfs-filer" "min" 1) }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $c.name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "lakehouse.labels" (dict "root" $ "name" $c.name) | nindent 4 }}
+spec:
+  # Raft keeps a majority, and every volume keeps a writable pair.
+  minAvailable: {{ $c.min }}
+  selector:
+    matchLabels:
+      {{- include "lakehouse.selectorLabels" (dict "root" $ "name" $c.name) | nindent 6 }}
+{{- end }}
 ---
 # Creates the buckets as a Sync hook (a Job's pod template is immutable); waves: -4 ns, -3 secrets/stores, -2 catalog, -1 buckets.
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: s3-create-buckets
-  namespace: {{ .Values.namespace }}
+  namespace: {{ $ns }}
   labels:
-    {{- include "lakehouse.labels" $ctx | nindent 4 }}
+    {{- include "lakehouse.labels" (dict "root" $ "name" "seaweedfs") | nindent 4 }}
   annotations:
     # The buckets must exist before Flink's HA store starts.
     argocd.argoproj.io/hook: Sync

@@ -5,6 +5,7 @@ rule_files:
   - ../rules/kafka.yaml
   - ../rules/lakehouse.yaml
   - ../rules/ai-ops.yaml
+  - ../rules/postgres.yaml
 
 evaluation_interval: 30s
 
@@ -339,3 +340,125 @@ tests:
       - eval_time: 4h
         alertname: LakehouseReconciliationStale
         exp_alerts: []
+
+  - name: a failover within a minute raises no Postgres alert
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_info{namespace="data", pod="postgres-1"}'
+        values: '1x30'
+      - series: 'kube_pod_info{namespace="data", pod="postgres-2"}'
+        values: '1x30'
+      - series: 'cnpg_collector_up{namespace="data", pod="postgres-1", cluster="postgres"}'
+        values: '1x30'
+      - series: 'cnpg_collector_up{namespace="data", pod="postgres-2", cluster="postgres"}'
+        values: '1 1 1 1 1 1 stale'
+      - series: 'cnpg_pg_replication_in_recovery{namespace="data", pod="postgres-2"}'
+        values: '0 0 0 0 0 0 stale'
+      - series: 'cnpg_pg_replication_in_recovery{namespace="data", pod="postgres-1"}'
+        values: '1x6 0x24'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: PostgresPrimaryUnavailable
+        exp_alerts: []
+
+  - name: no promotion after the primary is lost
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_info{namespace="data", pod="postgres-1"}'
+        values: '1x30'
+      - series: 'kube_pod_info{namespace="data", pod="postgres-2"}'
+        values: '1x30'
+      - series: 'cnpg_collector_up{namespace="data", pod="postgres-1", cluster="postgres"}'
+        values: '1x30'
+      - series: 'cnpg_collector_up{namespace="data", pod="postgres-2", cluster="postgres"}'
+        values: '1 1 1 1 1 1 stale'
+      - series: 'cnpg_pg_replication_in_recovery{namespace="data", pod="postgres-2"}'
+        values: '0 0 0 0 0 0 stale'
+      - series: 'cnpg_pg_replication_in_recovery{namespace="data", pod="postgres-1"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: PostgresPrimaryUnavailable
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: PostgresPrimaryUnavailable
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: No Postgres primary is reachable
+              description: The Iceberg catalog, the schema registry, the SeaweedFS filers and the ops audit store cannot write, so Flink's Iceberg commits and S3 writes stall.
+              runbook_url: docs/runbooks/postgres.md#postgresprimaryunavailable
+
+  - name: without CloudNativePG pods (AWS) the Postgres alerts stay silent
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_info{namespace="apps", pod="ingestion-service-0"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PostgresPrimaryUnavailable
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: PostgresReplicaNotStreaming
+        exp_alerts: []
+
+  - name: a primary without a streaming replica
+    interval: 1m
+    input_series:
+      - series: 'cnpg_pg_replication_streaming_replicas{namespace="data", pod="postgres-2"}'
+        values: '1x5 0x25'
+      - series: 'cnpg_pg_replication_in_recovery{namespace="data", pod="postgres-2"}'
+        values: '0x30'
+      - series: 'cnpg_pg_replication_streaming_replicas{namespace="data", pod="postgres-1"}'
+        values: '0x30'
+      - series: 'cnpg_pg_replication_in_recovery{namespace="data", pod="postgres-1"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: PostgresReplicaNotStreaming
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: PostgresReplicaNotStreaming
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: data, pod: postgres-2}
+            exp_annotations:
+              summary: The Postgres primary postgres-2 has no streaming replica
+              description: Losing the primary's node now would stop Postgres until the node returns, and its replication slot keeps WAL on its volume meanwhile.
+              runbook_url: docs/runbooks/postgres.md#postgresreplicanotstreaming
+
+  - name: a replica two minutes behind
+    interval: 1m
+    input_series:
+      - series: 'cnpg_pg_stat_replication_replay_lag_seconds{namespace="data", pod="postgres-2", application_name="postgres-1"}'
+        values: '0x5 120x25'
+    alert_rule_test:
+      - eval_time: 17m
+        alertname: PostgresReplicationLagging
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: data, pod: postgres-2, application_name: postgres-1}
+            exp_annotations:
+              summary: The Postgres replica postgres-1 is 2m 0s behind
+              description: Replication is asynchronous, so a failover now would lose the commits the replica has not applied.
+              runbook_url: docs/runbooks/postgres.md#postgresreplicationlagging
+
+  - name: connections over 80% of max_connections, summed across databases
+    interval: 1m
+    input_series:
+      - series: 'cnpg_backends_total{namespace="data", pod="postgres-2", datname="apicurio", state="idle"}'
+        values: '44x5 64x25'
+      - series: 'cnpg_backends_total{namespace="data", pod="postgres-2", datname="seaweedfs", state="idle"}'
+        values: '18x30'
+      - series: 'cnpg_pg_settings_setting{namespace="data", pod="postgres-2", name="max_connections"}'
+        values: '100x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: PostgresConnectionsHigh
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: PostgresConnectionsHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, pod: postgres-2}
+            exp_annotations:
+              summary: "82% of the connections on postgres-2 are in use"
+              description: At max_connections new connections are refused; the pools that grow on demand (SeaweedFS filers, Langfuse) fail first.
+              runbook_url: docs/runbooks/postgres.md#postgresconnectionshigh

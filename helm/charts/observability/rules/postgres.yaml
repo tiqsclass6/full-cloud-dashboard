@@ -1,0 +1,49 @@
+# The local Postgres (CloudNativePG, ADR 0015), scraped by the PodMonitor in local-data. Without its pods (AWS: RDS)
+# none of these has series to match, so they stay silent there.
+groups:
+  - name: postgres
+    rules:
+      - alert: PostgresPrimaryUnavailable
+        # Instance pods exist, but none answers as a primary; a failover normally ends within a minute.
+        expr: |
+          count(kube_pod_info{namespace="data", pod=~"postgres-[0-9]+"}) > 0
+          unless on () (cnpg_collector_up{namespace="data"} == 1 and on (pod) cnpg_pg_replication_in_recovery{namespace="data"} == 0)
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: No Postgres primary is reachable
+          description: The Iceberg catalog, the schema registry, the SeaweedFS filers and the ops audit store cannot write, so Flink's Iceberg commits and S3 writes stall.
+          runbook_url: docs/runbooks/postgres.md#postgresprimaryunavailable
+      - alert: PostgresReplicaNotStreaming
+        expr: |
+          cnpg_pg_replication_streaming_replicas{namespace="data"} == 0
+          and on (pod) cnpg_pg_replication_in_recovery{namespace="data"} == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The Postgres primary {{ $labels.pod }} has no streaming replica
+          description: Losing the primary's node now would stop Postgres until the node returns, and its replication slot keeps WAL on its volume meanwhile.
+          runbook_url: docs/runbooks/postgres.md#postgresreplicanotstreaming
+      - alert: PostgresReplicationLagging
+        expr: |
+          cnpg_pg_stat_replication_replay_lag_seconds{namespace="data"} > 60
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The Postgres replica {{ $labels.application_name }} is {{ $value | humanizeDuration }} behind
+          description: Replication is asynchronous, so a failover now would lose the commits the replica has not applied.
+          runbook_url: docs/runbooks/postgres.md#postgresreplicationlagging
+      - alert: PostgresConnectionsHigh
+        expr: |
+          sum by (pod) (cnpg_backends_total{namespace="data"})
+          / on (pod) cnpg_pg_settings_setting{namespace="data", name="max_connections"} > 0.8
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the connections on {{ $labels.pod }} are in use"
+          description: At max_connections new connections are refused; the pools that grow on demand (SeaweedFS filers, Langfuse) fail first.
+          runbook_url: docs/runbooks/postgres.md#postgresconnectionshigh

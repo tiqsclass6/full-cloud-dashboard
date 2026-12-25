@@ -247,7 +247,7 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: 0.85re
     <h2 id="stack">Pinned versions</h2>
     <div class="stack">
       <div><h3>Streaming</h3><p>Kafka 4.3.1 on Strimzi 1.3.0 &middot; Apicurio Registry 3.2.1</p></div>
-      <div><h3>Processing</h3><p>Flink 2.1.3 (operator 1.16.1) &middot; Spark 4.1.4 (operator 2.5.2) &middot; Iceberg 1.12.0</p></div>
+      <div><h3>Processing</h3><p>Flink 2.1.3 (operator 1.16.1) &middot; Spark 4.1.4 (operator 2.5.2) &middot; Iceberg 1.12.0 &middot; CloudNativePG 1.31.0</p></div>
       <div><h3>Delivery</h3><p>Argo CD 3.5.6 &middot; Gitea 28.2.0 &middot; Helm &middot; Terraform, AWS provider 6.71</p></div>
       <div><h3>Security</h3><p>Kyverno 1.19.2 &middot; External Secrets 2.14.0 &middot; Trivy &middot; Cosign with KMS</p></div>
       <div><h3>Observability</h3><p>kube-prometheus-stack 92.14.1 &middot; Loki 3.6 &middot; Tempo 2.9 &middot; Alloy 1.21 &middot; Chaos Mesh 2.8.5</p></div>
@@ -293,7 +293,7 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: 0.85re
 │   └── hermes/                   # Hermes Agent image (on-call assistant)
 ├── chaos/experiments/            # Chaos Mesh faults: broker isolation, latency, pod kill
 ├── docs/                         # Documentation (index.md)
-│   ├── architecture-decisions/   # ADRs 0001-0010
+│   ├── architecture-decisions/   # ADRs 0001-0015
 │   ├── chaos/                    # Chaos experiment results
 │   ├── diagrams/                 # Architecture diagrams and workflow infographics
 │   ├── lab/                      # Lab runbook (RUNBOOK.md) and screenshots (images/)
@@ -468,7 +468,7 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; font-size: 0.85re
     <h2 id="next">Not done yet</h2>
     <ul class="gaps">
       <li>More faults on EKS for the agent: one fault type (compaction falling behind) has been diagnosed, approved in Slack and fixed there; restarts and rejected or expired proposals have not run on AWS.</li>
-      <li>Replicas for the rest of the local data layer (Postgres, the Iceberg catalog, SeaweedFS): a zone outage that hits their node would stall the job on kind, as the single schema registry did until 2026-12-24.</li>
+      <li>Replicas for SeaweedFS, the last single-replica part of the local data layer (Postgres and the Iceberg catalog got them on 2026-12-25), and timeouts on the agent's audit store and Langfuse connections to Postgres.</li>
       <li>No CI pipeline yet: the checks run through <code>make</code>. The planned Cognito web dashboard is not built.</li>
     </ul>
   </section>

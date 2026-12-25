@@ -1,0 +1,67 @@
+{
+  "experiment": "zone-outage",
+  "run_at": "2026-12-25T05:12:08Z",
+  "fault_seconds": 371,
+  "events_sent": 64950,
+  "retried_batches": 1,
+  "replies_discarded": 0,
+  "ingestion_pods_replaced": 0,
+  "duplicates_dropped_by_flink": 50,
+  "recovery_seconds": 214,
+  "max_consumer_lag": 33150,
+  "max_checkpoint_ms": 1313,
+  "max_checkpoint_gap_seconds": 375,
+  "alerts_fired": [
+    {
+      "alert": "LakehouseReconciliationStale",
+      "seconds_after_fault_start": 1
+    },
+    {
+      "alert": "OpsAgentInvestigationsFailing",
+      "seconds_after_fault_start": 1
+    },
+    {
+      "alert": "IcebergCompactionOverdue",
+      "seconds_after_fault_start": 1
+    },
+    {
+      "alert": "OpsAgentAlertsDropped",
+      "seconds_after_fault_start": 1
+    },
+    {
+      "alert": "FlinkCheckpointFailures",
+      "seconds_after_fault_start": 1
+    },
+    {
+      "alert": "FlinkJobRestarting",
+      "seconds_after_fault_start": 178
+    },
+    {
+      "alert": "KafkaBrokerDown",
+      "seconds_after_fault_start": 178
+    },
+    {
+      "alert": "KafkaUnderReplicatedPartitions",
+      "seconds_after_fault_start": 355
+    },
+    {
+      "alert": "FlinkCheckpointsStalled",
+      "seconds_after_fault_start": 451
+    }
+  ],
+  "expected_alerts": [
+    "KafkaBrokerDown"
+  ],
+  "forbidden_alerts": [
+    "FlinkJobNotRunning",
+    "FlinkCheckpointsStalled"
+  ],
+  "iceberg": {
+    "expected": 64950,
+    "found": 64950,
+    "missing": 0,
+    "duplicates": 0
+  },
+  "note": "the paused node ran the leading Flink JobManager; the standby on lakehouse-worker2 had to take over; the paused node ran the busy TaskManager (a spare ran on lakehouse-worker); the paused node ran the Postgres primary; the paused node ran an Iceberg REST replica",
+  "passed": false
+}

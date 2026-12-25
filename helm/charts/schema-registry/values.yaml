@@ -18,7 +18,9 @@ image:
 
 # Locally the in-cluster Postgres; on AWS an RDS endpoint, with credentials from a synced Secret.
 datasource:
-  url: jdbc:postgresql://postgres.data.svc:5432/apicurio
+  # Timeouts (seconds): connections to a primary whose node stopped answering fail instead of hanging until it returns,
+  # which kept both replicas unready for 6.5 minutes (zone outage, 2026-12-25). AWS sets its own URL.
+  url: jdbc:postgresql://postgres.data.svc:5432/apicurio?connectTimeout=5&socketTimeout=30&tcpKeepAlive=true
   credentialsSecret: postgres-credentials
   usernameKey: POSTGRES_USER
   passwordKey: POSTGRES_PASSWORD

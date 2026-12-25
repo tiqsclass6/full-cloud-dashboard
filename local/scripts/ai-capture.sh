@@ -11,11 +11,11 @@ if [ "${1:-}" = "--merge" ]; then
   SCENARIO="$2"
   # SQL string literals: the quote comes in as $q (inside the single-quoted filter the shell would swallow it).
   NAMES="$(jq -r --arg q "'" '[.alerts[].labels.alertname] | unique | map($q + . + $q) | join(",")' "${DIR}/alerts/${SCENARIO}.json" | tr -d '\r')"
-  INV="$(kc -n data exec statefulset/postgres -- psql -U platform -d platform -tAc \
+  INV="$(pg_psql platform -tAc \
     "select id from ops.investigations where model <> 'test' and trigger->'alerts'->0->'labels'->>'alertname' in (${NAMES})
      order by started_at desc limit 1" | tr -d '\r')"
   [ -n "${INV}" ] || { echo "no live investigation for ${NAMES}" >&2; exit 1; }
-  CALLS="$(kc -n data exec statefulset/postgres -- psql -U platform -d platform -tAc \
+  CALLS="$(pg_psql platform -tAc \
     "select coalesce(json_agg(json_build_object('tool', tool, 'arguments', arguments, 'result', result, 'is_error', is_error) order by seq), '[]')
      from ops.tool_calls where investigation_id = '${INV}'" | tr -d '\r')"
   TMP="$(mktemp -p "${REPO_ROOT}/build" fixture.XXXXXX)"

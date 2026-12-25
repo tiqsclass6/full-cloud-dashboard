@@ -93,7 +93,7 @@ How the requirements of a senior staff data-platform role map to this repository
 
 | **Requirement**                                | **Where**                                                                                                                          | **Evidence**                                                                                                                 |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| **Distributed systems design**                 | [**ADRs 0001-0014**](docs/architecture-decisions/), [**architecture**](docs/diagrams/README.md)                                    | Each decision with its alternatives and consequences; failure modes tested by chaos experiments                              |
+| **Distributed systems design**                 | [**ADRs 0001-0015**](docs/architecture-decisions/), [**architecture**](docs/diagrams/README.md)                                    | Each decision with its alternatives and consequences; failure modes tested by chaos experiments                              |
 | **Java, JVM internals, GC, profiling**         | [**`apps/ingestion-service`**](apps/ingestion-service/README.md), [**`apps/flink-iceberg-job`**](apps/flink-iceberg-job/README.md) | JFR profiles, G1 vs generational ZGC, an allocation hot spot found and removed ([**perf**](docs/performance/README.md))      |
 | **Concurrency, networking, OS**                | Ingestion service: virtual threads, bounded in-flight work (429), JDK HTTP server; open-loop load generator                        | Latency measured from intended send time; [**ADR 0003**](docs/architecture-decisions/0003-ingestion-service-design.md)       |
 | **Kafka at scale, HA**                         | [**`helm/charts/kafka-cluster`**](helm/charts/kafka-cluster): Strimzi, KRaft, 3 zones, RF=3, min ISR 2, rack awareness             | Broker isolation and zone outage without data loss ([**chaos**](docs/chaos/README.md))                                       |
@@ -154,26 +154,26 @@ On Windows, run every command in **Git Bash**. An AWS account is needed only for
 
 `make local-up` installs the platform below through Argo CD; the versions are pinned in `local/scripts/lib.sh` and `gitops/`.
 
-| **Component**                         | **Version**                | **Namespace**            | **Role**                                                                                      |
-| ------------------------------------- | -------------------------- | ------------------------ | --------------------------------------------------------------------------------------------- |
-| **kube-prometheus-stack**             | chart 92.14.1              | `monitoring`             | Prometheus, Alertmanager, Grafana                                                             |
-| **Strimzi operator + Kafka**          | 1.3.0 / 4.3.1              | `kafka`                  | KRaft, 3 nodes across 3 zones, RF=3, min ISR=2                                                |
-| **Postgres**                          | 17                         | `data`                   | Iceberg catalog, Apicurio, the agent's audit store, Langfuse                                  |
-| **SeaweedFS**                         | 4.30                       | `data`                   | Local S3 stand-in ([**ADR 0002**](docs/architecture-decisions/0002-seaweedfs-as-local-s3.md)) |
-| **Iceberg REST catalog**              | 1.10.1 (+ Postgres driver) | `data`                   | JDBC catalog in Postgres, data in S3                                                          |
-| **Apicurio Registry**                 | 3.2.1                      | `data`                   | Avro schemas, Confluent-compatible API                                                        |
-| **Flink Kubernetes Operator + Flink** | 1.16.1 / 2.1.3             | `flink-operator`, `apps` | The Kafka-to-Iceberg job                                                                      |
-| **Spark operator + Spark**            | 2.5.2 / 4.1.4              | `spark-operator`, `apps` | PySpark maintenance and aggregate jobs (Iceberg 1.12.0)                                       |
-| **Argo CD**                           | 3.5.6 (chart 10.11.6)      | `argocd`                 | Deploys and reconciles everything else from Git                                               |
-| **Gitea**                             | 28.2.0                     | `gitops`                 | In-cluster Git server Argo CD pulls from                                                      |
-| **Kyverno**                           | 1.19.2 (chart 3.9.2)       | `kyverno`                | Admission policies, Kafka certificate distribution                                            |
-| **External Secrets Operator**         | 2.14.0                     | `external-secrets`       | Syncs credentials from AWS Secrets Manager (no store locally)                                 |
-| **Loki, Tempo, Grafana Alloy**        | 3.6 / 2.9 / 1.21           | `observability`          | Logs and traces                                                                               |
-| **Chaos Mesh**                        | 2.8.5                      | `chaos-mesh`             | Fault injection, limited to the platform namespaces                                           |
-| **iceberg-exporter**                  | 0.1.0                      | `apps`                   | Iceberg table-health metrics                                                                  |
-| **Ops agent**                         | 0.1.0                      | `ai-ops`                 | mcp-platform-tools, ops-agent, ops-control ([**ai-ops.md**](docs/ai-ops.md))                  |
-| **Hermes Agent**                      | 0.19.0                     | `ai-ops`                 | Interactive on-call assistant, read-only                                                      |
-| **Langfuse**                          | 4.56.0 (chart 2.1.5)       | `langfuse`               | LLM tracing for the agent, self-hosted                                                        |
+| **Component**                         | **Version**                | **Namespace**            | **Role**                                                                                       |
+| ------------------------------------- | -------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------- |
+| **kube-prometheus-stack**             | chart 92.14.1              | `monitoring`             | Prometheus, Alertmanager, Grafana                                                              |
+| **Strimzi operator + Kafka**          | 1.3.0 / 4.3.1              | `kafka`                  | KRaft, 3 nodes across 3 zones, RF=3, min ISR=2                                                 |
+| **CloudNativePG + Postgres**          | 1.31.0 / 17.12             | `cnpg-system`, `data`    | Iceberg catalog, Apicurio, the agent's audit store, Langfuse; primary and replica in two zones |
+| **SeaweedFS**                         | 4.30                       | `data`                   | Local S3 stand-in ([**ADR 0002**](docs/architecture-decisions/0002-seaweedfs-as-local-s3.md))  |
+| **Iceberg REST catalog**              | 1.10.1 (+ Postgres driver) | `data`                   | JDBC catalog in Postgres, data in S3                                                           |
+| **Apicurio Registry**                 | 3.2.1                      | `data`                   | Avro schemas, Confluent-compatible API                                                         |
+| **Flink Kubernetes Operator + Flink** | 1.16.1 / 2.1.3             | `flink-operator`, `apps` | The Kafka-to-Iceberg job                                                                       |
+| **Spark operator + Spark**            | 2.5.2 / 4.1.4              | `spark-operator`, `apps` | PySpark maintenance and aggregate jobs (Iceberg 1.12.0)                                        |
+| **Argo CD**                           | 3.5.6 (chart 10.11.6)      | `argocd`                 | Deploys and reconciles everything else from Git                                                |
+| **Gitea**                             | 28.2.0                     | `gitops`                 | In-cluster Git server Argo CD pulls from                                                       |
+| **Kyverno**                           | 1.19.2 (chart 3.9.2)       | `kyverno`                | Admission policies, Kafka certificate distribution                                             |
+| **External Secrets Operator**         | 2.14.0                     | `external-secrets`       | Syncs credentials from AWS Secrets Manager (no store locally)                                  |
+| **Loki, Tempo, Grafana Alloy**        | 3.6 / 2.9 / 1.21           | `observability`          | Logs and traces                                                                                |
+| **Chaos Mesh**                        | 2.8.5                      | `chaos-mesh`             | Fault injection, limited to the platform namespaces                                            |
+| **iceberg-exporter**                  | 0.1.0                      | `apps`                   | Iceberg table-health metrics                                                                   |
+| **Ops agent**                         | 0.1.0                      | `ai-ops`                 | mcp-platform-tools, ops-agent, ops-control ([**ai-ops.md**](docs/ai-ops.md))                   |
+| **Hermes Agent**                      | 0.19.0                     | `ai-ops`                 | Interactive on-call assistant, read-only                                                       |
+| **Langfuse**                          | 4.56.0 (chart 2.1.5)       | `langfuse`               | LLM tracing for the agent, self-hosted                                                         |
 
 ---
 
@@ -191,7 +191,7 @@ full-cloud-dashboard-project/
 │   └── spark-jobs/               # PySpark: Iceberg maintenance and hourly aggregates
 ├── chaos/experiments/            # Chaos Mesh faults: broker isolation, latency, pod kill
 ├── docs/                         # Documentation (index.md)
-│   ├── architecture-decisions/   # ADRs 0001-0014
+│   ├── architecture-decisions/   # ADRs 0001-0015
 │   ├── chaos/                    # Chaos experiment results
 │   ├── diagrams/                 # Architecture diagrams and workflow infographics
 │   ├── lab/                      # Lab runbook (RUNBOOK.md) and screenshots (images/)
@@ -542,6 +542,7 @@ If the agent's AgentCore Runtime was created, AWS can take up to 8 hours to rele
 | **Apache Flink**              | **<https://nightlies.apache.org/flink/flink-docs-release-2.1/>**                                   |
 | **Flink Kubernetes Operator** | **<https://nightlies.apache.org/flink/flink-kubernetes-operator-docs-stable/>**                    |
 | **Apache Iceberg**            | **<https://iceberg.apache.org/docs/latest/>**                                                      |
+| **CloudNativePG**             | **<https://cloudnative-pg.io/documentation/current/>**                                             |
 | **Apache Spark**              | **<https://spark.apache.org/docs/latest/>**                                                        |
 | **Argo CD**                   | **<https://argo-cd.readthedocs.io/>**                                                              |
 | **Gitea**                     | **<https://gitea.com/>**                                                                           |

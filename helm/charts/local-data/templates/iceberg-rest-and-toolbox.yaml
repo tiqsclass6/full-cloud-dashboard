@@ -26,7 +26,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "-2"
 spec:
-  replicas: 1
+  replicas: {{ .Values.icebergRest.replicas }}
   selector:
     matchLabels:
       {{- include "lakehouse.selectorLabels" $ctx | nindent 6 }}
@@ -35,6 +35,13 @@ spec:
       labels:
         {{- include "lakehouse.labels" $ctx | nindent 8 }}
     spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "lakehouse.selectorLabels" $ctx | nindent 14 }}
       containers:
         - name: iceberg-rest
           image: {{ include "lakehouse.image" (dict "root" $ "image" .Values.icebergRest.image) }}
@@ -46,7 +53,8 @@ spec:
             - name: CATALOG_CATALOG__IMPL
               value: org.apache.iceberg.jdbc.JdbcCatalog
             - name: CATALOG_URI
-              value: jdbc:postgresql://postgres.{{ .Values.namespace }}.svc:5432/iceberg
+              # Fail, not hang, on a connection to a primary whose node has stopped answering (seconds).
+              value: jdbc:postgresql://postgres.{{ .Values.namespace }}.svc:5432/iceberg?connectTimeout=5&socketTimeout=30&tcpKeepAlive=true
             - name: CATALOG_JDBC_USER
               valueFrom:
                 secretKeyRef:
@@ -91,6 +99,21 @@ spec:
               memory: 384Mi
             limits:
               memory: 768Mi
+{{- if gt (int .Values.icebergRest.replicas) 1 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: iceberg-rest
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "lakehouse.labels" $ctx | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "lakehouse.selectorLabels" $ctx | nindent 6 }}
+{{- end }}
 ---
 # Long-lived curl pod used by local/scripts/smoke.sh to call in-cluster services.
 apiVersion: apps/v1

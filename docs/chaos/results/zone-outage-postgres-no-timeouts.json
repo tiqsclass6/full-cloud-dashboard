@@ -1,0 +1,59 @@
+{
+  "experiment": "zone-outage",
+  "run_at": "2026-12-25T04:42:37Z",
+  "fault_seconds": 370,
+  "events_sent": 64850,
+  "retried_batches": 1,
+  "replies_discarded": 0,
+  "ingestion_pods_replaced": 0,
+  "duplicates_dropped_by_flink": 50,
+  "recovery_seconds": 201,
+  "max_consumer_lag": 34800,
+  "max_checkpoint_ms": 1169,
+  "max_checkpoint_gap_seconds": 405,
+  "alerts_fired": [
+    {
+      "alert": "LakehouseReconciliationStale",
+      "seconds_after_fault_start": 1
+    },
+    {
+      "alert": "OpsAgentInvestigationsFailing",
+      "seconds_after_fault_start": 1
+    },
+    {
+      "alert": "IcebergCompactionOverdue",
+      "seconds_after_fault_start": 1
+    },
+    {
+      "alert": "FlinkCheckpointFailures",
+      "seconds_after_fault_start": 1
+    },
+    {
+      "alert": "FlinkJobRestarting",
+      "seconds_after_fault_start": 81
+    },
+    {
+      "alert": "KafkaBrokerDown",
+      "seconds_after_fault_start": 161
+    },
+    {
+      "alert": "KafkaUnderReplicatedPartitions",
+      "seconds_after_fault_start": 370
+    }
+  ],
+  "expected_alerts": [
+    "KafkaBrokerDown"
+  ],
+  "forbidden_alerts": [
+    "FlinkJobNotRunning",
+    "FlinkCheckpointsStalled"
+  ],
+  "iceberg": {
+    "expected": 64850,
+    "found": 64850,
+    "missing": 0,
+    "duplicates": 0
+  },
+  "note": "the paused node ran the busy TaskManager (a spare ran on lakehouse-worker2); the paused node ran the Postgres primary; the paused node ran an Iceberg REST replica",
+  "passed": true
+}

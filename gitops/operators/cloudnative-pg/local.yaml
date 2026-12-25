@@ -1,0 +1,20 @@
+# CloudNativePG 1.31.0 (chart 0.30.0) on kind. Failover is the operator's job, so it runs two replicas
+# (leader election) in different zones: one on a failed node must not hold up promoting the replica.
+replicaCount: 2
+
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: DoNotSchedule
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: cloudnative-pg
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+  limits: {memory: 384Mi}
+

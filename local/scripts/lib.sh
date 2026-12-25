@@ -249,6 +249,13 @@ kafka_cli() {
   kc -n kafka exec -i deploy/kafka-admin -- kafka-cli "$@"
 }
 
+# psql as the superuser on the local Postgres primary, wherever CloudNativePG has put it: pg_psql <database> [psql args...]
+pg_psql() {
+  local db="$1"; shift
+  kc -n data exec "$(kc -n data get pod -l cnpg.io/cluster=postgres,cnpg.io/instanceRole=primary -o name)" -c postgres -- \
+    psql -U postgres -d "${db}" "$@"
+}
+
 # curl from the in-cluster toolbox: in_cluster_curl [curl args...] (use fully qualified service names).
 in_cluster_curl() {
   kc -n data exec deploy/toolbox -- curl -sS --max-time 20 "$@"

@@ -1,21 +1,11 @@
 {{- $ctx := dict "root" $ "name" "postgres" -}}
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: postgres-init
-  namespace: {{ .Values.namespace }}
-  labels:
-    {{- include "lakehouse.labels" $ctx | nindent 4 }}
-  annotations:
-    argocd.argoproj.io/sync-wave: "-3"
-data:
-  init.sql: |
-    {{- range .Values.postgres.databases }}
-    CREATE DATABASE {{ . }};
-    {{- end }}
----
-apiVersion: v1
-kind: Service
+{{- $pg := .Values.postgres -}}
+{{- $owner := .Values.credentials.postgres.user -}}
+# A CloudNativePG cluster: a primary and a streaming replica in another zone; the operator promotes the replica when
+# the primary's node fails (a kind volume is tied to its node, so a single pod could not move). Clients keep using
+# postgres.data.svc, which follows the primary.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
 metadata:
   name: postgres
   namespace: {{ .Values.namespace }}
@@ -24,70 +14,67 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
 spec:
-  clusterIP: None
-  selector:
-    {{- include "lakehouse.selectorLabels" $ctx | nindent 4 }}
-  ports:
-    - name: postgres
-      port: 5432
----
-apiVersion: apps/v1
-kind: StatefulSet
-metadata:
-  name: postgres
-  namespace: {{ .Values.namespace }}
-  labels:
-    {{- include "lakehouse.labels" $ctx | nindent 4 }}
-  annotations:
-    argocd.argoproj.io/sync-wave: "-3"
-spec:
-  serviceName: postgres
-  replicas: 1
-  selector:
-    matchLabels:
+  instances: {{ $pg.instances }}
+  imageName: {{ include "lakehouse.image" (dict "root" $ "image" $pg.image) }}
+  # The network policies select the instances by this label, as they selected the single pod.
+  inheritedMetadata:
+    labels:
       {{- include "lakehouse.selectorLabels" $ctx | nindent 6 }}
-  template:
-    metadata:
-      labels:
-        {{- include "lakehouse.labels" $ctx | nindent 8 }}
-    spec:
-      containers:
-        - name: postgres
-          image: {{ include "lakehouse.image" (dict "root" $ "image" .Values.postgres.image) }}
-          ports:
-            - name: postgres
-              containerPort: 5432
-          envFrom:
-            - secretRef:
-                name: postgres-credentials
-          env:
-            - name: PGDATA
-              value: /var/lib/postgresql/data/pgdata
-          readinessProbe:
-            exec:
-              command: ["pg_isready", "-U", {{ .Values.credentials.postgres.user | quote }}]
-            initialDelaySeconds: 5
-            periodSeconds: 5
-          resources:
-            requests:
-              cpu: 100m
-              memory: 256Mi
-            limits:
-              memory: 512Mi
-          volumeMounts:
-            - name: data
-              mountPath: /var/lib/postgresql/data
-            - name: init
-              mountPath: /docker-entrypoint-initdb.d
-      volumes:
-        - name: init
-          configMap:
-            name: postgres-init
-  volumeClaimTemplates:
-    - metadata:
-        name: data
-      spec:
-        accessModes: ["ReadWriteOnce"]
-        resources:
-          requests:
-            storage: {{ .Values.postgres.storage }}
+  bootstrap:
+    initdb:
+      database: platform
+      owner: {{ $owner }}
+      secret:
+        name: postgres-app
+      postInitSQL:
+        {{- range $pg.databases }}
+        {{- if ne . "platform" }}
+        - CREATE DATABASE {{ . }} OWNER {{ $owner }};
+        {{- end }}
+        {{- end }}
+  storage:
+    size: {{ $pg.storage }}
+  resources:
+    {{- toYaml $pg.resources | nindent 4 }}
+  affinity:
+    topologyKey: topology.kubernetes.io/zone
+    podAntiAffinityType: required
+  managed:
+    services:
+      additional:
+        - selectorType: rw
+          serviceTemplate:
+            metadata:
+              name: postgres
+---
+# The instance managers watch their Cluster through the Kubernetes API; the operator reaches them on 8000 and 5432.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-instances
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "lakehouse.labels" $ctx | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"   # with the Cluster: Argo CD waits for it to be healthy before later waves
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: postgres
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cnpg-system
+      ports:
+        - {protocol: TCP, port: 8000}
+        - {protocol: TCP, port: 5432}
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [169.254.169.254/32]
+      ports:
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 6443}

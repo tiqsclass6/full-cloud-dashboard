@@ -125,6 +125,15 @@ if [ "${EXP}" = zone-outage ]; then
   else
     echo "  note: the busy TaskManager is not on ${TARGET_NODE}"
   fi
+  # The local data layer (Postgres primary, catalog) is recorded too: its loss stalls Iceberg commits.
+  for sel in "cnpg.io/cluster=postgres,cnpg.io/instanceRole=primary:the Postgres primary" "app=iceberg-rest:an Iceberg REST replica"; do
+    on="$(kc -n data get pods -l "${sel%%:*}" -o jsonpath='{range .items[*]}{.spec.nodeName}{"\n"}{end}' 2>/dev/null | grep -cx "${TARGET_NODE}" || true)"
+    if [ "${on:-0}" -gt 0 ]; then
+      NOTE="${NOTE:+${NOTE}; }the paused node ran ${sel#*:}"; echo "  note: ${TARGET_NODE} runs ${sel#*:}"
+      # The replica takes over within a minute, so commits must resume well before the stall alert.
+      [[ " ${FORBID} " == *" FlinkCheckpointsStalled "* ]] || FORBID="${FORBID} FlinkCheckpointsStalled"
+    fi
+  done
 fi
 if [ "${EXP}" = ingestion-handoff ]; then
   # The pods are the target: forward through the Service, so each restart of the forward lands on a live pod.
@@ -238,6 +247,8 @@ VERIFY="$("${PY}" -I "${LOCAL_DIR}/tools/eo_test.py" verify-range --start "${STA
 echo "${VERIFY}" | jq -e '.missing == 0 and .duplicates == 0' >/dev/null 2>&1 && ok "Iceberg: ${VERIFY}" || fail "Iceberg: ${VERIFY}"
 DUPS_AFTER="$(dups)"; DUPS_DROPPED="null"
 [ -n "${DUPS_BEFORE}" ] && [ -n "${DUPS_AFTER}" ] && DUPS_DROPPED=$(( ${DUPS_AFTER%.*} - ${DUPS_BEFORE%.*} ))
+# A summed counter: a lost TaskManager takes its count with it, so a negative difference means unknown.
+[ "${DUPS_DROPPED}" != null ] && [ "${DUPS_DROPPED}" -lt 0 ] && DUPS_DROPPED="null"
 # Pods that existed during the run, minus the two replicas: how many the fault replaced.
 REPLACED="$(prom "count(count_over_time(kube_pod_info{namespace=\"apps\",pod=~\"ingestion-service-.*\"}[$(( $(date +%s) - FAULT_START + 60 ))s])) - 2")"
 REPLACED="${REPLACED%.*}"; REPLACED="${REPLACED:-null}"

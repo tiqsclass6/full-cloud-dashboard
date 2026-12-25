@@ -18,7 +18,9 @@ class JobConfigTest {
                 .containsEntry("uri", "http://iceberg-rest.data.svc:8181")
                 .containsEntry("s3.endpoint", "http://s3.data.svc:8333")
                 .containsEntry("s3.path-style-access", "true")
-                .containsEntry("s3.access-key-id", "id");
+                .containsEntry("s3.access-key-id", "id")
+                .containsEntry("rest.client.connection-timeout-ms", "5000")
+                .containsEntry("rest.client.socket-timeout-ms", "60000");
     }
 
     @Test
@@ -30,7 +32,8 @@ class JobConfigTest {
         assertThat(config.catalogProperties())
                 .containsEntry("warehouse", "s3://lakehouse-dev-warehouse/iceberg")
                 .containsEntry("io-impl", "org.apache.iceberg.aws.s3.S3FileIO")
-                .doesNotContainKeys("uri", "s3.endpoint", "s3.access-key-id", "s3.path-style-access");
+                .doesNotContainKeys("uri", "s3.endpoint", "s3.access-key-id", "s3.path-style-access",
+                        "rest.client.connection-timeout-ms", "rest.client.socket-timeout-ms");
     }
 
     @Test

@@ -28,10 +28,10 @@ for s in postgres-credentials s3-credentials; do
 done
 
 log "Database"
-EXISTS="$(kc -n data exec statefulset/postgres -- psql -U platform -d postgres -tAc \
+EXISTS="$(pg_psql postgres -tAc \
   "select 1 from pg_database where datname = 'langfuse'" | tr -d '\r')"
 [ "${EXISTS}" = "1" ] && ok "database langfuse exists" || {
-  kc -n data exec statefulset/postgres -- psql -U platform -d postgres -c "create database langfuse" >/dev/null
+  pg_psql postgres -c "create database langfuse owner platform" >/dev/null
   ok "created database langfuse"; }
 
 log "Keys for ops-agent"

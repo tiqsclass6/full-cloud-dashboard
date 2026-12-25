@@ -14,9 +14,14 @@ credentials:
   postgresSecretNamespaces: [ai-ops]
 
 postgres:
-  image: {repository: postgres, tag: "17-alpine", external: true}
+  # Run by CloudNativePG (gitops/argocd/cloudnative-pg.yaml): a primary and a replica, never in the same zone.
+  instances: 2
+  image: {repository: ghcr.io/cloudnative-pg/postgresql, tag: "17.12-202612070809-minimal-trixie", external: true}
   databases: [iceberg, apicurio, platform, langfuse]
   storage: 2Gi
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 512Mi}
 
 seaweedfs:
   image: {repository: chrislusf/seaweedfs, tag: "4.30", external: true}
@@ -30,6 +35,8 @@ seaweedfs:
   buckets: [warehouse, checkpoints, spark-events, langfuse]
 
 icebergRest:
+  # Stateless (the catalog lives in Postgres), so two replicas in different zones keep it up through a node loss.
+  replicas: 2
   # Built from local/container-images/iceberg-rest (adds the Postgres JDBC driver); loaded into kind by up.sh.
   image: {repository: lakehouse/iceberg-rest, tag: "1.10.1-pg", external: true}
 

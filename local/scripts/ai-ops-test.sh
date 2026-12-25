@@ -13,7 +13,7 @@ can() {  # can <service account> <verb> <resource> [namespace]
 expect_can()    { [ "$(can "$@")" = "yes" ] && ok "$1 can $2 $3 ${4:-}" || fail "$1 cannot $2 $3 ${4:-}"; }
 expect_cannot() { [ "$(can "$@")" = "no" ]  && ok "$1 cannot $2 $3 ${4:-}" || fail "$1 CAN $2 $3 ${4:-}"; }
 control_py() { kc -n "${NS}" exec deploy/ops-control -- python -c "$1"; }
-psql_q() { kc -n data exec statefulset/postgres -- psql -U platform -d platform -tAc "$1" | tr -d '\r'; }
+psql_q() { pg_psql platform -tAc "$1" | tr -d '\r'; }
 
 log "1. RBAC"
 expect_can    mcp-platform-tools get pods kafka

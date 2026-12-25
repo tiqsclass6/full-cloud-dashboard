@@ -5,7 +5,7 @@ metadata:
   name: platform-operators
   namespace: argocd
 spec:
-  description: Upstream operators and observability (kube-prometheus-stack, Strimzi, Flink, Spark, Kyverno, External Secrets, Loki, Tempo, Alloy, Chaos Mesh, Langfuse, AWS Load Balancer Controller)
+  description: Upstream operators and observability (kube-prometheus-stack, Strimzi, Flink, Spark, Kyverno, External Secrets, Loki, Tempo, Alloy, Chaos Mesh, Langfuse, CloudNativePG, AWS Load Balancer Controller)
   sourceRepos:
     - http://gitea-http.gitops.svc.cluster.local:3000/lakehouse/platform.git   # values files only
     - https://prometheus-community.github.io/helm-charts
@@ -17,6 +17,7 @@ spec:
     - https://grafana.github.io/helm-charts
     - https://charts.chaos-mesh.org
     - https://langfuse.github.io/langfuse-k8s
+    - https://cloudnative-pg.github.io/charts
     - https://aws.github.io/eks-charts
   destinations:
     - {server: "*", namespace: monitoring}
@@ -29,6 +30,7 @@ spec:
     - {server: "*", namespace: observability}       # Loki, Tempo, Alloy
     - {server: "*", namespace: chaos-mesh}          # chaos experiments (applied on demand, not by Argo CD)
     - {server: "*", namespace: langfuse}            # LLM tracing for the ops agent (local clusters)
+    - {server: "*", namespace: cnpg-system}         # the local Postgres operator (local clusters)
     - {server: "*", namespace: apps}               # Flink and Spark job service accounts and roles
   clusterResourceWhitelist:
     - {group: "", kind: Namespace}
@@ -85,3 +87,4 @@ spec:
     - {group: flink.apache.org, kind: FlinkDeployment}
     - {group: sparkoperator.k8s.io, kind: ScheduledSparkApplication}
     - {group: external-secrets.io, kind: ExternalSecret}
+    - {group: postgresql.cnpg.io, kind: Cluster}          # the local Postgres stand-in

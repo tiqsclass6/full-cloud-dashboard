@@ -1,0 +1,27 @@
+# **ADR 0015: The local Postgres as a CloudNativePG cluster**
+
+- Status: accepted
+- Date: 2026-12-25
+
+## **Context**
+On kind, one Postgres pod held the Iceberg catalog, the schema registry's data, the agent's audit trail and Langfuse. The zone-outage runs only ever paused `lakehouse-worker3`, and Postgres happened to run elsewhere; losing its node would have stalled every Iceberg commit ([**chaos results**](../chaos/README.md)). Restarting the pod elsewhere was not an option either: a kind volume (local-path) lives on one node, so the pod would wait for that node to return.
+
+On AWS these are managed services (RDS, Glue, S3) and are not affected.
+
+## **Decisions**
+1. **Postgres runs under the CloudNativePG operator** (1.31.0, chart 0.30.0), local clusters only, from its own ApplicationSet (`gitops/argocd/cloudnative-pg.yaml`). Two instances: a primary and a streaming replica, with a required zone anti-affinity. The operator promotes the replica when the primary's node fails, and runs two replicas itself (leader election, zone spread), so one on the failed node does not delay that.
+2. **Two instances, not three.** Two survive one zone outage, and the laptop's memory is the limit (about 5 GiB free at rest). After a failover there is no replica until the old primary's node returns.
+3. **Clients do not change.** CloudNativePG manages an extra Service named `postgres` that selects the current primary, so `postgres.data.svc:5432` keeps working, and the instances carry the `app: postgres` label the network policies select on.
+4. **The Iceberg REST catalog runs two replicas** with a zone spread and a disruption budget. It holds no state; its catalog is in Postgres.
+5. **The existing data was moved with `pg_dump` and `psql`,** not with CloudNativePG's import, so the chart only describes a fresh install. The move ran with the Flink job suspended, and each table was compared afterwards.
+6. **SeaweedFS stays a single replica for now.** Replicating it needs three masters, a volume server per zone and filers on a shared store: a separate change.
+7. **Clients of the data layer get timeouts.** A failed node does not refuse connections, so a client without a timeout waits until the node returns, failover or not. Flink's REST catalog client (5 s connect, 60 s socket) and the catalog's and registry's JDBC URLs (`connectTimeout=5&socketTimeout=30&tcpKeepAlive=true`) have them now. The zone-outage runs found this: without them the longest checkpoint gaps were 405 s and 375 s, with them 120 s ([**chaos results**](../chaos/README.md#the-zone-outage-with-the-postgres-primary-2026-12-25)).
+
+## **Consequences**
+- **One more operator to keep current**, with its own CRDs and a webhook whose certificate it generates at run time (Argo CD ignores the `caBundle`, as for Chaos Mesh).
+- **About 1.2 GiB more memory** on kind: a second Postgres instance, two operator pods and a second catalog replica.
+- **Scripts that ran `psql` in `statefulset/postgres` use `pg_psql`** (`local/scripts/lib.sh`), which finds the primary.
+- **Replication is asynchronous.** A commit acknowledged by the primary just before its node fails can be missing on the promoted replica. Synchronous replication would need a third instance to stay writable with one zone down.
+- **Postgres is not monitored or alerted on yet**; `kubectl get clusters.postgresql.cnpg.io -n data` shows its state.
+- **The agent's audit store and Langfuse still connect without timeouts.** They are outside the data path; a failover may leave them waiting until the old node returns (not tested).
+- **An image prefix leaves the admission allow list only after its last pod is gone.** During the move, removing `postgres:` in the same push as the old StatefulSet blocked the garbage collector's update of that pod, and the deletion hung until the prefix was put back.

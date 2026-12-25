@@ -35,6 +35,10 @@ public record JobConfig(
             case "rest" -> {
                 impl = REST_CATALOG;
                 catalog.put("uri", env.getOrDefault("ICEBERG_REST_URI", "http://iceberg-rest.data.svc:8181"));
+                // A catalog replica on a failed node never refuses: without timeouts a committer hung past Flink's
+                // 180 s cancellation timeout (zone outage, 2026-12-25).
+                catalog.put("rest.client.connection-timeout-ms", env.getOrDefault("ICEBERG_REST_CONNECT_TIMEOUT_MS", "5000"));
+                catalog.put("rest.client.socket-timeout-ms", env.getOrDefault("ICEBERG_REST_SOCKET_TIMEOUT_MS", "60000"));
             }
             case "glue" -> impl = GLUE_CATALOG;
             default -> throw new IllegalArgumentException("ICEBERG_CATALOG_TYPE must be rest or glue, got " + type);

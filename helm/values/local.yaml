@@ -7,7 +7,7 @@ global:
     endpoint: http://s3.data.svc:8333
     credentialsSecret: s3-credentials
 
-# Documented exception: locally data also holds root-starting stand-ins (Postgres, SeaweedFS); AWS enforces restricted.
+# Documented exception: locally data also holds a root-starting stand-in (SeaweedFS); AWS enforces restricted.
 podSecurity:
   levels:
     data: baseline
@@ -42,7 +42,7 @@ policies:
   validation:
     extraAllowedImagePrefixes:
       - "lakehouse/"
-      - "postgres:"
+      - "ghcr.io/cloudnative-pg/"     # Postgres instances and the operator's bootstrap init container
       - "chrislusf/seaweedfs:"
       - "amazon/aws-cli:"
       - "curlimages/curl:"
